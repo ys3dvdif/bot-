@@ -99,14 +99,16 @@ function validRun(value: unknown): value is HistoricalEvaluationRun {
     if (typeof item.candidateId !== "string" || !item.candidateId ||
         typeof item.eligible !== "boolean" || typeof item.promoted !== "boolean" ||
         typeof item.reason !== "string" || !Number.isInteger(item.totalTrades) ||
+        !Array.isArray(item.folds) || item.folds.length < 2 || item.folds.length > 10 ||
         !finite(item.medianReturnImprovementPct) || !finite(item.worstDrawdownPct) ||
         !Number.isInteger(item.positiveReturnFolds) || item.positiveReturnFolds < 0 || item.positiveReturnFolds > item.folds.length ||
         !finite(item.worstFoldReturnImprovementPct) ||
         !Number.isInteger(item.regimesCovered) || item.regimesCovered < 0 || item.regimesCovered > item.folds.length ||
         !Number.isInteger(item.minimumDistinctRegimes) || item.minimumDistinctRegimes < 1 || item.minimumDistinctRegimes > item.folds.length ||
-        !Array.isArray(item.folds) || item.folds.length < 2 || item.folds.length > 10) return false;
+        ) return false;
     return item.folds.every((fold) => fold && Number.isInteger(fold.index) &&
       finite(fold.startAt) && finite(fold.endAt) && fold.startAt < fold.endAt &&
+      ["trend_up", "trend_down", "range", "high_volatility"].includes(fold.regime) &&
       finite(fold.baselineReturnPct) && finite(fold.candidateReturnPct) &&
       finite(fold.baselineDrawdownPct) && finite(fold.candidateDrawdownPct) &&
       finite(fold.baselineExpectancy) && finite(fold.candidateExpectancy) &&
