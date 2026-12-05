@@ -91,7 +91,7 @@ Binance is a secondary research-data provider for historical backtests only. Bin
 
 ### Preferred perpetual quote source
 
-The read-only quote resolver prefers a valid TheTrueTrade perpetual contract price and falls back to Binance USD-M Futures only when the TheTrueTrade contract is missing or unavailable. The TheTrueTrade market and order-book adapters also fail over between its two documented public compatibility feeds (CoinGecko first, CoinMarketCap second). It returns the selected quote source and fallback reason. Quotes from different exchanges are never blended. This quote resolver is exposed as a server function; the existing paper dashboard remains explicitly simulated until a separately validated live-data integration is approved.
+The read-only quote resolver uses TheTrueTrade only. It selects the lowest ask for buy references and highest bid for sell references, verifies the contract is listed, and rejects exchange snapshots older than 30 seconds. The TheTrueTrade adapter may use its separately documented CoinMarketCap-compatible feed only as a same-exchange fallback for its CoinGecko-compatible public feed. No other exchange is queried or substituted. The existing paper dashboard remains explicitly simulated; public market data does not enable live execution.
 
 Backtests use historical Binance USD-M Futures OHLCV candles, not synthetic paper candles. TheTrueTrade public endpoints currently provide contract summaries and order-book snapshots; they are not treated as a historical candle source.
 
@@ -122,8 +122,12 @@ When both `BINANCE_API_KEY` and `BINANCE_API_SECRET` are configured as server-si
 
 ### Top-of-book quote selection
 
-The quote resolver compares both venues' published top-of-book: buys select the lower ask, sells select the higher bid, and exact ties select Binance as requested. If only one venue returns a valid quote, that venue is used. This is a read-only top-of-book comparison, not a depth-, fee-, or slippage-adjusted execution guarantee; it does not place orders.
+The quote resolver is restricted to TheTrueTrade: buys select its lowest ask and sells select its highest bid. It does not compare venues, switch exchanges, or place orders. This is a read-only top-of-book reference, not a depth-, fee-, or slippage-adjusted execution guarantee.
 
+
+### Paper risk controls
+
+Manual and automatic paper orders pass through the same deterministic risk engine. The engine enforces both a maximum position notional and a configurable maximum planned loss at the protective stop, expressed as a percentage of account equity. Automatic paper sizing uses that same per-trade risk budget and rounds quantity down when a contract quantity step is known. The daily-loss baseline rolls at UTC midnight on the first observed tick of the new day. The Risk Controls page exposes these limits and an emergency stop that halts the paper bot, clears pending proposals, closes simulated positions, and blocks new orders until reset. These controls govern the local paper simulator only; they do not establish TheTrueTrade account or order connectivity.
 
 ### TheTrueTrade-only quote policy
 
