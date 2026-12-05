@@ -6,7 +6,7 @@ import type { Candle, Signal, StrategyParams } from "./types";
  * and +1 (bullish); the weighted sum becomes a 0-100 setup score. This is a rules
  * engine, not a prediction: a high score does not mean a trade will be profitable.
  */
-export function evaluate(candles: Candle[], p: StrategyParams): Signal {
+export function evaluate(candles: Candle[], p: StrategyParams, higherTimeframeCandles?: Candle[]): Signal {
   const last = candles[candles.length - 1];
   const rawPrice = last?.c;
   const price = typeof rawPrice === "number" && Number.isFinite(rawPrice) && rawPrice > 0 ? rawPrice : 0;
@@ -78,7 +78,10 @@ export function evaluate(candles: Candle[], p: StrategyParams): Signal {
   else if (pos > 0.85) add(-1, 1, "Near resistance");
   else add(0, 1, "");
 
-  const htf = aggregate(candles, p.htfMultiplier);
+  const htf = higherTimeframeCandles === undefined ? aggregate(candles, p.htfMultiplier) : higherTimeframeCandles;
+  if (higherTimeframeCandles !== undefined && (!isValidCandles(htf) || htf.length < p.emaSlow)) {
+    return empty("Independent higher-timeframe feed is invalid or has insufficient closed candles; NO_TRADE");
+  }
   const hc = htf.map((c) => c.c);
   const hf = ema(hc, p.emaFast)[hc.length - 1];
   const hs = ema(hc, p.emaSlow)[hc.length - 1];
