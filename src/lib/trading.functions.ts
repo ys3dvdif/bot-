@@ -10,6 +10,7 @@ import { analyzeLiquidityPools } from "./trading/liquidity-pools";
 import { analyzeFibonacci } from "./trading/fibonacci";
 import { analyzeIchimoku } from "./trading/ichimoku";
 import { evaluateConfluence } from "./trading/confluence";
+import { assessCandleFreshness } from "./trading/freshness";
 import { fetchTheTrueTradeContracts, fetchTheTrueTradeOrderBook } from "./trading/thetruetrade";
 import { fetchBinanceUsdMFuturesCandles } from "./trading/binance-futures";
 import { fetchPreferredQuote } from "./trading/quote-source";
@@ -109,7 +110,17 @@ export const getMultiTimeframeSignal = createServerFn({ method: "POST" })
     const higher = latestPrimary
       ? higherRaw.filter((candle) => candle.t + higherStep <= now && candle.t + higherStep <= latestPrimary.t + primaryStep)
       : [];
-    const signal = evaluate(primary, { ...DEFAULT_STRATEGY, ...data.strategy }, higher);
+    const primaryFreshness = assessCandleFreshness(primary, primaryStep, now);
+    const higherFreshness = assessCandleFreshness(higher, higherStep, now);
+    const baseSignal = evaluate(primary, { ...DEFAULT_STRATEGY, ...data.strategy }, higher);
+    const freshnessBlocked = !primaryFreshness.fresh || !higherFreshness.fresh;
+    const signal = freshnessBlocked ? {
+      ...baseSignal,
+      side: "none" as const,
+      stop: null,
+      takeProfit: null,
+      reasons: [...baseSignal.reasons, "NO_TRADE: primary or higher-timeframe market feed is stale or unavailable"],
+    } : baseSignal;
     const marketStructure = analyzeMarketStructure(primary);
     const priceAction = analyzePriceAction(primary);
     const liquidityPools = analyzeLiquidityPools(primary);
@@ -128,13 +139,14 @@ export const getMultiTimeframeSignal = createServerFn({ method: "POST" })
       ok: true as const,
       source: "Binance USD-M Futures",
       fetchedAt: now,
+      freshness: { primary: primaryFreshness, higher: higherFreshness },
       symbol: data.symbol,
       timeframe: baseTimeframe,
       higherTimeframe,
       primaryCandleCount: primary.length,
       higherTimeframeCandleCount: higher.length,
       signal: decisionSignal,
-      baseSignal: signal,
+      baseSignal,
       marketStructure,
       priceAction,
       liquidityPools,
