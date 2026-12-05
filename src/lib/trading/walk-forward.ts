@@ -8,6 +8,8 @@ export type WalkForwardConfig = {
   minimumTradesPerFold?: number;
   minimumReturnImprovementPct?: number;
   maximumDrawdownPct?: number;
+  minimumPositiveReturnFolds?: number;
+  maximumFoldUnderperformancePct?: number;
 };
 export type CandidateFold = {
   index: number;
@@ -25,6 +27,8 @@ export type CandidateEvaluation = {
   totalTrades: number;
   medianReturnImprovementPct: number;
   worstDrawdownPct: number;
+  positiveReturnFolds: number;
+  worstFoldReturnImprovementPct: number;
 };
 
 /**
@@ -45,13 +49,15 @@ export function evaluateStrategyCandidate(
   const minimumTradesPerFold = options.minimumTradesPerFold ?? 3;
   const minimumReturnImprovementPct = options.minimumReturnImprovementPct ?? 0.1;
   const maximumDrawdownPct = options.maximumDrawdownPct ?? 15;
+  const minimumPositiveReturnFolds = options.minimumPositiveReturnFolds ?? Math.ceil(folds / 2);
+  const maximumFoldUnderperformancePct = options.maximumFoldUnderperformancePct ?? 5;
 
   if (!Array.isArray(candles) || candles.length < 100) throw new RangeError("At least 100 ordered candles are required");
   if (!candidate || typeof candidate.id !== "string" || !candidate.id.trim()) throw new TypeError("Candidate id is required");
   if (!Number.isInteger(folds) || folds < 2 || folds > 10) throw new RangeError("Folds must be an integer between 2 and 10");
   if (!Number.isFinite(testFraction) || testFraction < 0.1 || testFraction > 0.4) throw new RangeError("Test fraction must be between 0.1 and 0.4");
   if (!Number.isInteger(minimumTradesPerFold) || minimumTradesPerFold < 1) throw new RangeError("Minimum trades per fold must be positive");
-  if (![minimumReturnImprovementPct, maximumDrawdownPct].every(Number.isFinite) || minimumReturnImprovementPct < 0 || maximumDrawdownPct <= 0) {
+  if (![minimumReturnImprovementPct, maximumDrawdownPct, maximumFoldUnderperformancePct].every(Number.isFinite) || minimumReturnImprovementPct < 0 || maximumDrawdownPct <= 0 || maximumFoldUnderperformancePct < 0 || !Number.isInteger(minimumPositiveReturnFolds) || minimumPositiveReturnFolds < 1 || minimumPositiveReturnFolds > folds) {
     throw new RangeError("Promotion thresholds must be finite and non-negative");
   }
   for (let i = 0; i < candles.length; i++) {
@@ -114,20 +120,27 @@ export function evaluateStrategyCandidate(
   const medianReturnImprovementPct = sorted.length % 2
     ? sorted[middle]!
     : (sorted[middle - 1]! + sorted[middle]!) / 2;
+  const positiveReturnFolds = improvements.filter((value) => value > 0).length;
+  const worstFoldReturnImprovementPct = Math.min(...improvements);
   const candidateExpectancy = results.reduce((sum, fold) => sum + fold.candidate.performance.expectancy, 0) / results.length;
   const baselineExpectancy = results.reduce((sum, fold) => sum + fold.baseline.performance.expectancy, 0) / results.length;
   const eligible = enoughTradesEveryFold && worstDrawdownPct <= maximumDrawdownPct &&
     Number.isFinite(candidateExpectancy) && Number.isFinite(baselineExpectancy);
   const promoted = eligible && medianReturnImprovementPct >= minimumReturnImprovementPct &&
-    candidateExpectancy > baselineExpectancy;
+    candidateExpectancy > baselineExpectancy && positiveReturnFolds >= minimumPositiveReturnFolds &&
+    worstFoldReturnImprovementPct >= -maximumFoldUnderperformancePct;
   const reason = !enoughTradesEveryFold
     ? "Rejected: insufficient candidate trades in at least one out-of-sample fold"
     : worstDrawdownPct > maximumDrawdownPct
       ? "Rejected: candidate exceeds the maximum out-of-sample drawdown"
       : !eligible
         ? "Rejected: invalid out-of-sample metrics"
-        : !promoted
+        : positiveReturnFolds < minimumPositiveReturnFolds
+          ? "Not promoted: candidate lacks positive return consistency across out-of-sample folds"
+          : worstFoldReturnImprovementPct < -maximumFoldUnderperformancePct
+            ? "Not promoted: candidate underperforms baseline too severely in its weakest fold"
+            : !promoted
           ? "Not promoted: candidate did not beat baseline return and expectancy gates"
           : "Passed all out-of-sample promotion gates; eligible for paper-only trial";
-  return { candidateId: candidate.id, eligible, promoted, reason, folds: results, totalTrades, medianReturnImprovementPct, worstDrawdownPct };
+  return { candidateId: candidate.id, eligible, promoted, reason, folds: results, totalTrades, medianReturnImprovementPct, worstDrawdownPct, positiveReturnFolds, worstFoldReturnImprovementPct };
 }
