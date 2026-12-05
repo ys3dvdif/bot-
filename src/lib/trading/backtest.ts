@@ -10,6 +10,9 @@ export type BacktestConfig = {
   slippagePct: number; // per fill
   riskPct?: number; // account equity risk budget per trade; defaults to 1%
   tradeStartAt?: number; // do not open positions before this timestamp (for out-of-sample evaluation)
+  fundingRatePct?: number; // assumed funding rate per 8-hour settlement, positive means longs pay
+  maintenanceMarginPct?: number; // simplified maintenance margin assumption, not exchange tier data
+  liquidationFeePct?: number; // extra liquidation fee per side; defaults to trading fee
 };
 
 export type BacktestResult = {
@@ -20,6 +23,8 @@ export type BacktestResult = {
   winRatePct: number;
   profitFactor: number;
   finalEquity: number;
+  fundingPaid: number;
+  liquidationCount: number;
 };
 
 export function runBacktest(candles: Candle[], p: StrategyParams, cfg: BacktestConfig): BacktestResult {
@@ -32,6 +37,9 @@ export function runBacktest(candles: Candle[], p: StrategyParams, cfg: BacktestC
     cfg.feePct,
     cfg.slippagePct,
     riskPct,
+    cfg.fundingRatePct ?? 0,
+    cfg.maintenanceMarginPct ?? 0.5,
+    cfg.liquidationFeePct ?? cfg.feePct,
   ];
   if (!configNumbers.every(Number.isFinite)) throw new RangeError("Backtest configuration must contain finite numbers");
   if (cfg.initialCapital <= 0) throw new RangeError("Initial capital must be positive");
@@ -40,6 +48,12 @@ export function runBacktest(candles: Candle[], p: StrategyParams, cfg: BacktestC
   if (cfg.feePct < 0 || cfg.feePct >= 100) throw new RangeError("Fee percentage must be between 0 and 100");
   if (cfg.slippagePct < 0 || cfg.slippagePct >= 100) throw new RangeError("Slippage percentage must be between 0 and 100");
   if (riskPct <= 0 || riskPct > 100) throw new RangeError("Risk percentage must be greater than 0 and no more than 100");
+  const fundingRatePct = cfg.fundingRatePct ?? 0;
+  const maintenanceMarginPct = cfg.maintenanceMarginPct ?? 0.5;
+  const liquidationFeePct = cfg.liquidationFeePct ?? cfg.feePct;
+  if (Math.abs(fundingRatePct) > 5) throw new RangeError("Funding rate per 8 hours must be between -5% and 5%");
+  if (maintenanceMarginPct < 0 || maintenanceMarginPct >= 100 / cfg.leverage) throw new RangeError("Maintenance margin must be below the initial margin implied by leverage");
+  if (liquidationFeePct < 0 || liquidationFeePct >= 100) throw new RangeError("Liquidation fee percentage must be between 0 and 100");
   for (let i = 0; i < candles.length; i++) {
     const candle = candles[i]!;
     if (![candle.t, candle.o, candle.h, candle.l, candle.c, candle.v].every(Number.isFinite)) {
@@ -59,25 +73,50 @@ export function runBacktest(candles: Candle[], p: StrategyParams, cfg: BacktestC
   let maxDd = 0;
   const curve: BacktestResult["equity"] = [];
   const trades: Trade[] = [];
-  let pos: { side: Side; qty: number; entry: number; stop: number; tp: number; openedAt: number; fees: number } | null = null;
+  let pos: { side: Side; qty: number; entry: number; stop: number; tp: number; openedAt: number; fees: number; fundingPaid: number; nextFundingAt: number; liquidationPrice: number } | null = null;\n  let totalFundingPaid = 0;\n  let liquidationCount = 0;
   const slip = cfg.slippagePct / 100;
   const fee = cfg.feePct / 100;
 
   for (let i = warmup; i < candles.length; i++) {
     const c = candles[i]!;
     if (pos) {
-      const hitStop = pos.side === "long" ? c.l <= pos.stop : c.h >= pos.stop;
-      const hitTp = pos.side === "long" ? c.h >= pos.tp : c.l <= pos.tp;
-      if (hitStop || hitTp) {
-        // Conservative: if both touched in one bar, assume the stop filled first.
-        const raw = hitStop ? pos.stop : pos.tp;
+      // Funding is charged at UTC 00:00, 08:00 and 16:00 boundaries while a position is open.
+      while (pos && pos.nextFundingAt <= c.t) {
+        if (pos.nextFundingAt > pos.openedAt) {
+          const funding = pos.entry * pos.qty * (fundingRatePct / 100) * (pos.side === "long" ? 1 : -1);
+          equity -= funding;
+          pos.fundingPaid += funding;
+          totalFundingPaid += funding;
+        }
+        pos.nextFundingAt += 8 * 60 * 60 * 1000;
+      }
+      const liquidated = pos.side === "long" ? c.l <= pos.liquidationPrice : c.h >= pos.liquidationPrice;
+      if (liquidated) {
+        // Candle OHLC is only a proxy for mark price. A gap through the threshold uses the worse open.
+        const raw = pos.side === "long" ? Math.min(c.o, pos.liquidationPrice) : Math.max(c.o, pos.liquidationPrice);
         const exit = pos.side === "long" ? raw * (1 - slip) : raw * (1 + slip);
         const exitFee = exit * pos.qty * fee;
+        const liquidationFee = exit * pos.qty * (liquidationFeePct / 100);
         const gross = (pos.side === "long" ? exit - pos.entry : pos.entry - exit) * pos.qty;
-        const pnl = gross - pos.fees - exitFee;
-        equity += gross - exitFee;
-        trades.push({ id: `bt-${trades.length + 1}`, symbol: "", side: pos.side, qty: pos.qty, entry: pos.entry, exit, pnl, fees: pos.fees + exitFee, openedAt: pos.openedAt, closedAt: c.t, reason: hitStop ? "Stop-loss" : "Take-profit" });
+        const pnl = gross - pos.fees - exitFee - liquidationFee - pos.fundingPaid;
+        equity += gross - exitFee - liquidationFee;
+        trades.push({ id: `bt-${trades.length + 1}`, symbol: "", side: pos.side, qty: pos.qty, entry: pos.entry, exit, pnl, fees: pos.fees + exitFee + liquidationFee, fundingPaid: pos.fundingPaid, openedAt: pos.openedAt, closedAt: c.t, reason: "Liquidation (simplified OHLC proxy)" });
+        liquidationCount++;
         pos = null;
+      } else {
+        const hitStop = pos.side === "long" ? c.l <= pos.stop : c.h >= pos.stop;
+        const hitTp = pos.side === "long" ? c.h >= pos.tp : c.l <= pos.tp;
+        if (hitStop || hitTp) {
+          // Conservative: if both touched in one bar, assume the stop filled first.
+          const raw = hitStop ? pos.stop : pos.tp;
+          const exit = pos.side === "long" ? raw * (1 - slip) : raw * (1 + slip);
+          const exitFee = exit * pos.qty * fee;
+          const gross = (pos.side === "long" ? exit - pos.entry : pos.entry - exit) * pos.qty;
+          const pnl = gross - pos.fees - exitFee - pos.fundingPaid;
+          equity += gross - exitFee;
+          trades.push({ id: `bt-${trades.length + 1}`, symbol: "", side: pos.side, qty: pos.qty, entry: pos.entry, exit, pnl, fees: pos.fees + exitFee, fundingPaid: pos.fundingPaid, openedAt: pos.openedAt, closedAt: c.t, reason: hitStop ? "Stop-loss" : "Take-profit" });
+          pos = null;
+        }
       }
     }
     if (!pos && c.t >= (cfg.tradeStartAt ?? Number.NEGATIVE_INFINITY)) {
@@ -99,7 +138,12 @@ export function runBacktest(candles: Candle[], p: StrategyParams, cfg: BacktestC
         const notional = sizing.notional;
         const entryFee = notional * fee;
         equity -= entryFee;
-        pos = { side: sig.side, qty, entry, stop: sig.stop, tp: sig.takeProfit, openedAt: c.t, fees: entryFee };
+        const maintenanceRate = maintenanceMarginPct / 100;
+        const liquidationPrice = sig.side === "long"
+          ? entry * (1 - 1 / cfg.leverage + maintenanceRate)
+          : entry * (1 + 1 / cfg.leverage - maintenanceRate);
+        const nextFundingAt = (Math.floor(c.t / (8 * 60 * 60 * 1000)) + 1) * 8 * 60 * 60 * 1000;
+        pos = { side: sig.side, qty, entry, stop: sig.stop, tp: sig.takeProfit, openedAt: c.t, fees: entryFee, fundingPaid: 0, nextFundingAt, liquidationPrice };
       }
     }
     const mark = pos ? equity + (pos.side === "long" ? c.c - pos.entry : pos.entry - c.c) * pos.qty : equity;
@@ -116,7 +160,7 @@ export function runBacktest(candles: Candle[], p: StrategyParams, cfg: BacktestC
     const exit = pos.side === "long" ? last.c * (1 - slip) : last.c * (1 + slip);
     const exitFee = exit * pos.qty * fee;
     const gross = (pos.side === "long" ? exit - pos.entry : pos.entry - exit) * pos.qty;
-    const pnl = gross - pos.fees - exitFee;
+    const pnl = gross - pos.fees - exitFee - pos.fundingPaid;
     equity += gross - exitFee;
     trades.push({
       id: `bt-${trades.length + 1}`,
@@ -127,6 +171,7 @@ export function runBacktest(candles: Candle[], p: StrategyParams, cfg: BacktestC
       exit,
       pnl,
       fees: pos.fees + exitFee,
+      fundingPaid: pos.fundingPaid,
       openedAt: pos.openedAt,
       closedAt: last.t,
       reason: "End of test (forced close)",
