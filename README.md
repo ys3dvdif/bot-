@@ -118,3 +118,8 @@ Backtest results separate reconstructed gross P&L from net closed-trade P&L and 
 ### Account-specific maintenance-margin brackets
 
 When both `BINANCE_API_KEY` and `BINANCE_API_SECRET` are configured as server-side secrets, the backtest reads the authenticated, read-only `GET /fapi/v1/leverageBracket` endpoint and applies the returned notional tiers, maintenance ratios, cumulative maintenance amounts and leverage limits to simulated isolated positions. Credentials are never returned to the browser and this request cannot place or modify orders. The endpoint is USER_DATA and requires a signed request; use a dedicated read-only key with no trading or withdrawal permissions. If credentials are absent, the explicitly labeled flat maintenance-margin assumption remains in use. Adjusted bracket multipliers are rejected safely until their semantics are implemented. The current bracket snapshot is applied retrospectively across the historical test because historical account bracket snapshots are not available through this flow. This is still an isolated-margin estimate, not a full exchange liquidation simulator; cross margin, multi-asset collateral, fee reserves, funding-induced margin changes and intrabar event ordering remain simplified.
+
+
+### Top-of-book quote selection
+
+The quote resolver compares both venues' published top-of-book: buys select the lower ask, sells select the higher bid, and exact ties select Binance as requested. If only one venue returns a valid quote, that venue is used. This is a read-only top-of-book comparison, not a depth-, fee-, or slippage-adjusted execution guarantee; it does not place orders.
