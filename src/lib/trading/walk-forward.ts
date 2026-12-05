@@ -76,6 +76,20 @@ export function evaluateStrategyCandidate(
     const window = candles.slice(0, endIndex);
     const baselineResult = runBacktest(window, baseline, { ...backtestConfig, tradeStartAt: testStartAt });
     const candidateResult = runBacktest(window, candidate.params, { ...backtestConfig, tradeStartAt: testStartAt });
+    const validMetrics = (result: BacktestResult) =>
+      [result.totalReturnPct, result.maxDrawdownPct, result.finalEquity,
+        result.performance.expectancy, result.performance.netPnl,
+        result.performance.grossPnl, result.performance.feesPaid]
+        .every(Number.isFinite) &&
+      result.maxDrawdownPct >= 0 &&
+      result.trades.every((trade) =>
+        [trade.qty, trade.entry, trade.exit, trade.pnl, trade.fees, trade.openedAt, trade.closedAt]
+          .every(Number.isFinite) &&
+        trade.qty > 0 && trade.entry > 0 && trade.exit > 0 && trade.closedAt >= trade.openedAt
+      );
+    if (!validMetrics(baselineResult) || !validMetrics(candidateResult)) {
+      throw new RangeError(`Non-finite or invalid backtest metrics in out-of-sample fold ${fold + 1}`);
+    }
     const baselineMetrics = {
       totalReturnPct: baselineResult.totalReturnPct,
       maxDrawdownPct: baselineResult.maxDrawdownPct,
