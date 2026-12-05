@@ -23,7 +23,7 @@ describe("historical OHLCV CSV parser", () => {
   });
 
   it("rejects missing columns, invalid OHLC and out-of-order timestamps", () => {
-    expect(() => parseHistoricalCandlesCsv("time,open,close\n1,2,3")).toThrow(/100 data candles/);
+    expect(() => parseHistoricalCandlesCsv(["time,open,close", ...Array.from({ length: 100 }, () => "1,2,3")].join("\n"))).toThrow(/header must include/);
     const invalid = csv().replace("1700000000,100,102,99,101,25", "1700000000,100,98,99,101,25");
     expect(() => parseHistoricalCandlesCsv(invalid)).toThrow(/Invalid OHLCV/);
     const unordered = csv().replace("1700003600,100,102,99,101,25", "1700000000,100,102,99,101,25");
