@@ -57,6 +57,14 @@ describe("versioned strategy registry", () => {
     expect(() => startPaperTrial(forged, "candidate-forged")).toThrow("has not passed");
     expect(parseStrategyRegistry(serializeStrategyRegistry(forged))).toBeNull();
   });
+  it("rejects eligible evidence whose regime count does not match its folds", () => {
+    let r = createStrategyRegistry(DEFAULT_STRATEGY, 100);
+    r = addStrategyCandidate(r, "candidate-forged-regimes", { ...DEFAULT_STRATEGY, minScore: 65 }, 200);
+    const invalid = { ...pass("candidate-forged-regimes"), regimesCovered: 2 };
+    r = recordCandidateEvaluation(r, "candidate-forged-regimes", invalid);
+    expect(r.profiles[1]!.status).toBe("retired");
+    expect(() => startPaperTrial(r, "candidate-forged-regimes")).toThrow("has not passed");
+  });
   it("rolls back after minimum sample when drawdown or expectancy breaches policy", () => {
     let r = createStrategyRegistry(DEFAULT_STRATEGY, 100);
     r = addStrategyCandidate(r, "candidate-a", { ...DEFAULT_STRATEGY, minScore: 65 }, 200);
