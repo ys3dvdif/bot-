@@ -1,3 +1,5 @@
+import { PAPER_TAKER_FEE_RATE } from "./risk";
+
 export type PositionSizingInput = {
   equity: number;
   entryPrice: number;
@@ -49,7 +51,7 @@ export function calculatePositionSize(input: PositionSizingInput): PositionSizin
     maxLeverage,
     qtyStep = 0,
     minQty = 0,
-    feeRate = 0.0004,
+    feeRate = PAPER_TAKER_FEE_RATE,
   } = input;
 
   const requiredPositive: [number, string][] = [
