@@ -303,7 +303,7 @@ export const getBinanceFuturesCandles = createServerFn({ method: "GET" })
   });
 
 
-/** Read-only best top-of-book quote comparison; buys use asks and sells use bids. */
+/** Read-only TheTrueTrade-only top-of-book quote; stale exchange snapshots fail closed. */
 export const getPreferredMarketQuote = createServerFn({ method: "GET" })
   .inputValidator((d) => z.object({
     symbol: z.string().regex(/^[A-Z0-9]{2,20}\/[A-Z0-9]{2,10}$/),
