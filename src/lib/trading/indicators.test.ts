@@ -34,6 +34,20 @@ describe("higher-timeframe candle aggregation", () => {
     expect(result[0]?.t).toBe(4 * 60_000);
   });
 
+  it("infers the base interval when every observed gap contains missing bars", () => {
+    const candles = [0, 2, 5, 7, 10, 12, 15, 17].map((index) => ({
+      t: index * 60_000,
+      o: 100 + index,
+      h: 102 + index,
+      l: 99 + index,
+      c: 101 + index,
+      v: 10 + index,
+    }));
+    // The observed gaps are 2 and 3 bars; their GCD is the true 1-bar step.
+    // No four-bar epoch bucket is complete, so no synthetic HTF candle is emitted.
+    expect(aggregate(candles, 4)).toEqual([]);
+  });
+
   it("rejects invalid multipliers and insufficient input", () => {
     expect(aggregate(makeCandles(5), 0)).toEqual([]);
     expect(aggregate(makeCandles(5), 1.5)).toEqual([]);
