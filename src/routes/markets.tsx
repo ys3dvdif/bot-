@@ -187,7 +187,7 @@ function MarketsPage() {
 
       <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/20 p-3 text-xs text-muted-foreground">
         <Activity className="mt-0.5 h-4 w-4 shrink-0" />
-        This page only reads public market data. It cannot place, cancel, or modify orders. TheTrueTrade is the primary exchange integration; Binance USD-M Futures is a secondary research source for historical backtests and fallback quotes only. Order-book snapshots remain TheTrueTrade-only. Contract-specific max leverage and maintenance-margin tiers are not available through the documented public API and are never inferred from Binance. The paper dashboard and strategy simulation remain synthetic and separate from these exchange feeds. Last traded and index prices must not be treated as mark price.
+        This page only reads public market data. It cannot place, cancel, or modify orders. TheTrueTrade is the sole exchange integration target. Historical research modules already present in this repository are separate legacy tooling and are not used as a live quote source or fallback. Order-book snapshots and quote references are TheTrueTrade-only. Contract-specific max leverage and maintenance-margin tiers are not available through the documented public API and are never inferred from Binance. The paper dashboard and strategy simulation remain synthetic and separate from these exchange feeds. Last traded and index prices must not be treated as mark price.
       </div>
       <RiskNotice />
     </div>
