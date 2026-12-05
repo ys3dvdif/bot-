@@ -153,6 +153,16 @@ function Page() {
             </div>
             <p className="mt-3 text-xs text-muted-foreground">Source: {result.source} · Fetched {new Date(result.fetchedAt).toLocaleString()} · The signal is not an execution instruction.</p>
           </Panel>
+          <Panel title="Market Structure · BOS / CHoCH / Liquidity">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <Metric label="Structure bias" value={result.marketStructure.bias.toUpperCase()} />
+              <Metric label="Latest event" value={result.marketStructure.event.replaceAll("_", " ")} />
+              <Metric label="Confirmed swing high" value={result.marketStructure.swingHigh == null ? "—" : formatPrice(result.marketStructure.swingHigh)} />
+              <Metric label="Confirmed swing low" value={result.marketStructure.swingLow == null ? "—" : formatPrice(result.marketStructure.swingLow)} />
+            </div>
+            <p className="mt-3 text-sm text-muted-foreground">{result.marketStructure.explanation}</p>
+            <p className="mt-2 text-xs text-muted-foreground">Swing points are confirmed only after two subsequent candles. This reduces repainting but delays pivot confirmation. Structure analysis is contextual evidence, not an entry signal by itself.</p>
+          </Panel>
           {result.noTrade && (
             <div className="rounded-lg border border-border bg-muted/20 p-3 text-sm text-muted-foreground">
               No trade was approved by the strategy. Do not force an entry when trend confirmation, data sufficiency or setup score is missing.
