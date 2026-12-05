@@ -8,6 +8,7 @@ export type EvaluationFoldSummary = {
   index: number;
   startAt: number;
   endAt: number;
+  regime: "trend_up" | "trend_down" | "range" | "high_volatility";
   baselineReturnPct: number;
   candidateReturnPct: number;
   baselineDrawdownPct: number;
@@ -27,6 +28,8 @@ export type EvaluationOutcomeSummary = {
   worstDrawdownPct: number;
   positiveReturnFolds: number;
   worstFoldReturnImprovementPct: number;
+  regimesCovered: number;
+  minimumDistinctRegimes: number;
   folds: EvaluationFoldSummary[];
 };
 
@@ -45,6 +48,7 @@ export type EvaluationPolicySnapshot = {
   maximumDrawdownPct: number;
   minimumPositiveReturnFolds: number;
   maximumFoldUnderperformancePct: number;
+  minimumDistinctRegimes: number;
 };
 
 export type HistoricalEvaluationRun = {
@@ -79,6 +83,7 @@ function validRun(value: unknown): value is HistoricalEvaluationRun {
   if (![policy.initialCapital, policy.positionPct, policy.leverage, policy.feePct, policy.slippagePct,
     policy.maintenanceMarginPct, policy.liquidationFeePct, policy.testFraction,
     policy.minimumReturnImprovementPct, policy.maximumDrawdownPct, policy.maximumFoldUnderperformancePct].every(finite) ||
+      !Number.isInteger(policy.minimumDistinctRegimes) || policy.minimumDistinctRegimes < 1 || policy.minimumDistinctRegimes > policy.folds ||
       !Number.isInteger(policy.minimumPositiveReturnFolds) || policy.minimumPositiveReturnFolds < 1 || policy.minimumPositiveReturnFolds > policy.folds ||
       !Number.isInteger(policy.folds) || policy.folds < 2 || policy.folds > 10 ||
       !Number.isInteger(policy.minimumTradesPerFold) || policy.minimumTradesPerFold < 1 ||
@@ -97,6 +102,8 @@ function validRun(value: unknown): value is HistoricalEvaluationRun {
         !finite(item.medianReturnImprovementPct) || !finite(item.worstDrawdownPct) ||
         !Number.isInteger(item.positiveReturnFolds) || item.positiveReturnFolds < 0 || item.positiveReturnFolds > item.folds.length ||
         !finite(item.worstFoldReturnImprovementPct) ||
+        !Number.isInteger(item.regimesCovered) || item.regimesCovered < 0 || item.regimesCovered > item.folds.length ||
+        !Number.isInteger(item.minimumDistinctRegimes) || item.minimumDistinctRegimes < 1 || item.minimumDistinctRegimes > item.folds.length ||
         !Array.isArray(item.folds) || item.folds.length < 2 || item.folds.length > 10) return false;
     return item.folds.every((fold) => fold && Number.isInteger(fold.index) &&
       finite(fold.startAt) && finite(fold.endAt) && fold.startAt < fold.endAt &&
@@ -131,10 +138,13 @@ export function summarizeEvaluationRun(input: {
     worstDrawdownPct: evaluation.worstDrawdownPct,
     positiveReturnFolds: evaluation.positiveReturnFolds,
     worstFoldReturnImprovementPct: evaluation.worstFoldReturnImprovementPct,
+    regimesCovered: evaluation.regimesCovered,
+    minimumDistinctRegimes: evaluation.minimumDistinctRegimes,
     folds: evaluation.folds.map((fold) => ({
       index: fold.index,
       startAt: fold.startAt,
       endAt: fold.endAt,
+      regime: fold.regime,
       baselineReturnPct: fold.baseline.totalReturnPct,
       candidateReturnPct: fold.candidate.totalReturnPct,
       baselineDrawdownPct: fold.baseline.maxDrawdownPct,
