@@ -1,0 +1,93 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { credentialStatus, createPaperAdapter } from "./exchange.server";
+import { runBacktest } from "./trading/backtest";
+import { DEFAULT_STRATEGY, type Timeframe } from "./trading/types";
+
+export const getCredentialStatus = createServerFn({ method: "GET" }).handler(async () => credentialStatus());
+
+const strategySchema = z.object({
+  emaFast: z.number().int().min(2).max(200),
+  emaSlow: z.number().int().min(3).max(400),
+  rsiPeriod: z.number().int().min(2).max(100),
+  rsiOverbought: z.number().min(50).max(100),
+  rsiOversold: z.number().min(0).max(50),
+  macdFast: z.number().int().min(2).max(100),
+  macdSlow: z.number().int().min(3).max(200),
+  macdSignal: z.number().int().min(2).max(100),
+  bbPeriod: z.number().int().min(5).max(200),
+  bbStdDev: z.number().min(0.5).max(5),
+  atrPeriod: z.number().int().min(2).max(100),
+  volumePeriod: z.number().int().min(2).max(200),
+  volumeMultiplier: z.number().min(0.5).max(5),
+  srLookback: z.number().int().min(10).max(500),
+  htfMultiplier: z.number().int().min(1).max(12),
+  requireHtfConfirmation: z.boolean(),
+  minScore: z.number().min(0).max(100),
+  atrStopMult: z.number().min(0.2).max(10),
+  atrTakeProfitMult: z.number().min(0.2).max(20),
+});
+
+export const runBacktestFn = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z
+      .object({
+        symbol: z.string().min(3).max(20),
+        timeframe: z.enum(["5m", "15m", "1h", "4h", "1d"]),
+        from: z.number(),
+        to: z.number(),
+        strategy: strategySchema,
+        initialCapital: z.number().min(100).max(10_000_000),
+        positionPct: z.number().min(1).max(100),
+        leverage: z.number().min(1).max(20),
+        feePct: z.number().min(0).max(1),
+        slippagePct: z.number().min(0).max(2),
+      })
+      .refine((v) => v.to > v.from, "End date must be after start date")
+      .parse(d),
+  )
+  .handler(async ({ data }) => {
+    const adapter = createPaperAdapter();
+    const tf = data.timeframe as Timeframe;
+    const candles = (await adapter.fetchOHLCV(data.symbol, tf, data.from, 100_000)).filter((c) => c.t <= data.to).slice(0, 3000);
+    const r = runBacktest(candles, { ...DEFAULT_STRATEGY, ...data.strategy }, data);
+    const stride = Math.max(1, Math.floor(r.equity.length / 400));
+    return {
+      ...r,
+      profitFactor: Number.isFinite(r.profitFactor) ? r.profitFactor : null,
+      equity: r.equity.filter((_, i) => i % stride === 0),
+      trades: r.trades.map((t) => ({ ...t, symbol: data.symbol })),
+      candleCount: candles.length,
+    };
+  });
+
+export const analyzeSignal = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z
+      .object({
+        symbol: z.string().max(20),
+        timeframe: z.string().max(5),
+        side: z.enum(["long", "short", "none"]),
+        score: z.number(),
+        price: z.number(),
+        reasons: z.array(z.string().max(200)).max(20),
+        htfTrend: z.string().max(10),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data }) => {
+    const { streamResponse, GatewayError } = await import("@lovable.dev/ai-gateway");
+    const prompt = `You are a cautious trading analyst. Explain this rule-based setup in 4-6 short bullet points: what the indicators say, what would invalidate it, and the main risks. Give an independent quality rating from 0-100 on the first line as "AI score: N". Never promise profits or certainty; remind that deterministic risk rules and user confirmation decide execution.\n\nSetup: ${JSON.stringify(data)}`;
+    try {
+      const stream = await streamResponse({ model: "openai/gpt-6.1-sol", input: prompt });
+      let text = "";
+      for await (const ev of stream) {
+        if (ev.type === "response.output_text.delta") text += ev.delta;
+      }
+      const m = /AI score:\s*(\d{1,3})/i.exec(text);
+      return { ok: true as const, text, aiScore: m ? Math.min(100, Number(m[1])) : null };
+    } catch (e) {
+      console.error("AI analysis failed", e instanceof GatewayError ? e.code : e);
+      return { ok: false as const, text: "AI analysis is unavailable right now. The deterministic signal and risk rules still apply.", aiScore: null };
+    }
+  });

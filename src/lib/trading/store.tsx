@@ -1,0 +1,307 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { generateCandles, nextCandle, rng, SYMBOLS } from "./market";
+import { checkOrder, defaultStops } from "./risk";
+import { evaluate } from "./strategy";
+import {
+  DEFAULT_RISK,
+  DEFAULT_STRATEGY,
+  TIMEFRAME_MS,
+  type Candle,
+  type OrderRequest,
+  type Position,
+  type RiskSettings,
+  type Side,
+  type Signal,
+  type StrategyParams,
+  type Trade,
+  type TradingMode,
+} from "./types";
+
+export type LogKind = "signal" | "decision" | "order_request" | "order_response" | "error" | "risk" | "system";
+export type LogEntry = { id: number; t: number; kind: LogKind; message: string; data?: unknown };
+export type OrderRecord = { id: string; t: number; symbol: string; side: Side; qty: number; price: number; status: "filled" | "rejected"; note: string };
+export type Alert = { id: number; t: number; level: "info" | "warn" | "danger"; text: string };
+export type Proposal = { id: number; symbol: string; signal: Signal; t: number };
+
+const TF = "1h" as const;
+const STEP = TIMEFRAME_MS[TF];
+const ANCHOR = Date.UTC(2026, 0, 1);
+const START_BALANCE = 10_000;
+
+type State = {
+  now: number;
+  candles: Record<string, Candle[]>;
+  balance: number; // realized cash
+  dayStartEquity: number;
+  positions: Position[];
+  trades: Trade[];
+  orders: OrderRecord[];
+  logs: LogEntry[];
+  alerts: Alert[];
+  proposals: Proposal[];
+  lastTradeAt: number | null;
+  botRunning: boolean;
+  botSymbol: string;
+  mode: TradingMode;
+  liveConfigured: boolean;
+  strategy: StrategyParams;
+  risk: RiskSettings;
+  equityHistory: { t: number; equity: number }[];
+};
+
+function initialCandles(anchor: number) {
+  const out: Record<string, Candle[]> = {};
+  for (const s of SYMBOLS) out[s.symbol] = generateCandles(s.symbol, TF, anchor - STEP * 299, anchor);
+  return out;
+}
+
+function initState(): State {
+  return {
+    now: ANCHOR,
+    candles: initialCandles(ANCHOR),
+    balance: START_BALANCE,
+    dayStartEquity: START_BALANCE,
+    positions: [],
+    trades: [],
+    orders: [],
+    logs: [],
+    alerts: [{ id: 1, t: ANCHOR, level: "info", text: "Paper trading mode active. No real funds are at risk." }],
+    proposals: [],
+    lastTradeAt: null,
+    botRunning: false,
+    botSymbol: "BTC/USDT",
+    mode: "paper",
+    liveConfigured: false,
+    strategy: DEFAULT_STRATEGY,
+    risk: DEFAULT_RISK,
+    equityHistory: [],
+  };
+}
+
+export function lastPrice(s: State, symbol: string) {
+  const c = s.candles[symbol];
+  return c?.[c.length - 1]?.c ?? 0;
+}
+export function unrealized(p: Position, price: number) {
+  return (p.side === "long" ? price - p.entry : p.entry - price) * p.qty;
+}
+export function equityOf(s: State) {
+  return s.balance + s.positions.reduce((sum, p) => sum + unrealized(p, lastPrice(s, p.symbol)), 0);
+}
+
+let logSeq = 1;
+function log(s: State, kind: LogKind, message: string, data?: unknown): State {
+  const entry: LogEntry = data === undefined ? { id: logSeq++, t: s.now, kind, message } : { id: logSeq++, t: s.now, kind, message, data };
+  return { ...s, logs: [entry, ...s.logs].slice(0, 1000) };
+}
+function alert(s: State, level: Alert["level"], text: string): State {
+  return { ...s, alerts: [{ id: logSeq++, t: s.now, level, text }, ...s.alerts].slice(0, 50) };
+}
+
+const FEE = 0.0004;
+
+function closePos(s: State, id: string, reason: string, at?: number): State {
+  const p = s.positions.find((x) => x.id === id);
+  if (!p) return s;
+  const exit = at ?? lastPrice(s, p.symbol);
+  const fees = exit * p.qty * FEE + p.entry * p.qty * FEE;
+  const pnl = unrealized(p, exit) - fees;
+  const trade: Trade = { id: p.id, symbol: p.symbol, side: p.side, qty: p.qty, entry: p.entry, exit, pnl, fees, openedAt: p.openedAt, closedAt: s.now, reason };
+  let next: State = { ...s, positions: s.positions.filter((x) => x.id !== id), trades: [trade, ...s.trades], balance: s.balance + pnl };
+  next = log(next, "order_response", `Closed ${p.side} ${p.symbol} @ ${exit.toFixed(4)} (${reason}) P&L ${pnl.toFixed(2)}`, trade);
+  return next;
+}
+
+function place(s: State, req: OrderRequest, source: string): State {
+  let next = log(s, "order_request", `${source}: ${req.side.toUpperCase()} ${req.qty.toFixed(6)} ${req.symbol} @ ${req.price.toFixed(4)} x${req.leverage}`, req);
+  const check = checkOrder(req, next.risk, {
+    mode: next.mode,
+    liveConfigured: next.liveConfigured,
+    equity: equityOf(next),
+    dayStartEquity: next.dayStartEquity,
+    openPositions: next.positions,
+    lastTradeAt: next.lastTradeAt,
+    now: next.now,
+  });
+  const id = `ord-${next.now}-${logSeq}`;
+  if (!check.allowed) {
+    next = log(next, "risk", `Rejected by risk engine: ${check.violations.join("; ")}`, check);
+    next = alert(next, "warn", `Order rejected: ${check.violations[0]}`);
+    return { ...next, orders: [{ id, t: next.now, symbol: req.symbol, side: req.side, qty: req.qty, price: req.price, status: "rejected" as const, note: check.violations.join("; ") }, ...next.orders].slice(0, 200) };
+  }
+  const pos: Position = { id, symbol: req.symbol, side: req.side, qty: req.qty, entry: req.price, leverage: req.leverage, stopLoss: req.stopLoss, takeProfit: req.takeProfit, openedAt: next.now };
+  next = { ...next, positions: [...next.positions, pos], lastTradeAt: next.now, orders: [{ id, t: next.now, symbol: req.symbol, side: req.side, qty: req.qty, price: req.price, status: "filled" as const, note: "Paper fill" }, ...next.orders].slice(0, 200) };
+  return log(next, "order_response", `Paper fill ${id}`, { id, status: "filled", average: req.price });
+}
+
+function sizeFor(s: State, price: number) {
+  return ((equityOf(s) * s.risk.maxPositionPct) / 100 / price) * 0.98;
+}
+
+type Ctx = {
+  state: State;
+  equity: number;
+  placeOrder: (req: Omit<OrderRequest, "confirmed">, confirmed: boolean) => void;
+  closePosition: (id: string) => void;
+  setRisk: (r: Partial<RiskSettings>) => void;
+  setStrategy: (p: Partial<StrategyParams>) => void;
+  setBot: (running: boolean, symbol?: string) => void;
+  killSwitch: () => void;
+  resetKill: () => void;
+  acceptProposal: (id: number) => void;
+  dismissProposal: (id: number) => void;
+  setLiveConfigured: (v: boolean) => void;
+  setMode: (m: TradingMode) => void;
+  evaluateNow: (symbol: string) => Signal;
+};
+
+const TradingContext = createContext<Ctx | null>(null);
+
+export function TradingProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<State>(initState);
+  const r = useRef(rng(7));
+  const tickCount = useRef(0);
+
+  // Re-anchor to the real clock and load saved settings in the browser only.
+  useEffect(() => {
+    const now = Date.now();
+    r.current = rng(now & 0xffffffff);
+    let strategy = DEFAULT_STRATEGY;
+    let risk = DEFAULT_RISK;
+    try {
+      const saved = JSON.parse(localStorage.getItem("yaqoobi-settings") ?? "null") as { strategy?: StrategyParams; risk?: RiskSettings } | null;
+      if (saved?.strategy) strategy = { ...DEFAULT_STRATEGY, ...saved.strategy };
+      if (saved?.risk) risk = { ...DEFAULT_RISK, ...saved.risk, killSwitch: saved.risk.killSwitch ?? false };
+    } catch {
+      /* ignore */
+    }
+    setState((s) => log({ ...s, now, candles: initialCandles(now), strategy, risk, equityHistory: [{ t: now, equity: START_BALANCE }] }, "system", "Session started in PAPER mode"));
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem("yaqoobi-settings", JSON.stringify({ strategy: state.strategy, risk: state.risk }));
+  }, [state.strategy, state.risk]);
+
+  // Simulated live feed: every 1.5s update prices; every 8 ticks a new 1h candle closes.
+  useEffect(() => {
+    const id = setInterval(() => {
+      tickCount.current += 1;
+      const closeBar = tickCount.current % 8 === 0;
+      setState((prev) => {
+        let s: State = { ...prev, now: Date.now(), candles: { ...prev.candles } };
+        for (const info of SYMBOLS) {
+          const arr = s.candles[info.symbol];
+          const last = arr?.[arr.length - 1];
+          if (!arr || !last) continue;
+          const tick = nextCandle(last, 0, info.vol * 0.25, r.current);
+          const c = tick.c;
+          const updated: Candle = { ...last, c, h: Math.max(last.h, c), l: Math.min(last.l, c), v: last.v + tick.v * 0.1 };
+          let next = [...arr.slice(0, -1), updated];
+          if (closeBar) next = [...next, { t: updated.t + STEP, o: c, h: c, l: c, c, v: 0 }].slice(-400);
+          s.candles[info.symbol] = next;
+        }
+        // Stop-loss / take-profit monitoring
+        for (const p of s.positions) {
+          const px = lastPrice(s, p.symbol);
+          if (p.stopLoss != null && (p.side === "long" ? px <= p.stopLoss : px >= p.stopLoss)) {
+            s = closePos(s, p.id, "Stop-loss", px);
+            s = alert(s, "danger", `Stop-loss hit on ${p.symbol}`);
+          } else if (p.takeProfit != null && (p.side === "long" ? px >= p.takeProfit : px <= p.takeProfit)) {
+            s = closePos(s, p.id, "Take-profit", px);
+            s = alert(s, "info", `Take-profit hit on ${p.symbol}`);
+          }
+        }
+        const eq = equityOf(s);
+        // Daily loss breaker
+        const lossPct = ((s.dayStartEquity - eq) / s.dayStartEquity) * 100;
+        if (s.botRunning && lossPct >= s.risk.maxDailyLossPct) {
+          s = log({ ...s, botRunning: false }, "risk", `Max daily loss ${lossPct.toFixed(2)}% reached — bot stopped`);
+          s = alert(s, "danger", "Max daily loss reached. Bot stopped.");
+        }
+        if (closeBar) {
+          s = { ...s, equityHistory: [...s.equityHistory, { t: s.now, equity: eq }].slice(-300) };
+          if (s.botRunning && !s.risk.killSwitch) {
+            const candles = (s.candles[s.botSymbol] ?? []).slice(0, -1);
+            const sig = evaluate(candles, s.strategy);
+            s = log(s, "signal", `${s.botSymbol} ${sig.side.toUpperCase()} score ${sig.score}`, sig);
+            if (sig.side !== "none") {
+              const already = s.positions.some((p) => p.symbol === s.botSymbol);
+              if (already) s = log(s, "decision", "Skip: position already open on symbol");
+              else if (s.risk.requireConfirmation) {
+                s = log({ ...s, proposals: [{ id: logSeq++, symbol: s.botSymbol, signal: sig, t: s.now }, ...s.proposals].slice(0, 10) }, "decision", "Signal queued for user confirmation");
+                s = alert(s, "info", `New ${sig.side} setup on ${s.botSymbol} awaiting confirmation`);
+              } else {
+                s = log(s, "decision", "Auto-execute (confirmation disabled) — sending to risk engine");
+                s = place(s, { symbol: s.botSymbol, side: sig.side, qty: sizeFor(s, sig.price), price: sig.price, leverage: 1, stopLoss: sig.stop, takeProfit: sig.takeProfit, confirmed: true }, "Bot");
+              }
+            } else s = log(s, "decision", "No trade: score below threshold or not confirmed");
+          }
+        }
+        return s;
+      });
+    }, 1500);
+    return () => clearInterval(id);
+  }, []);
+
+  const placeOrder = useCallback<Ctx["placeOrder"]>((req, confirmed) => setState((s) => place(s, { ...req, confirmed }, "Manual")), []);
+  const closePosition = useCallback((id: string) => setState((s) => closePos(s, id, "Manual close")), []);
+  const setRisk = useCallback((r: Partial<RiskSettings>) => setState((s) => log({ ...s, risk: { ...s.risk, ...r } }, "system", "Risk settings updated", r)), []);
+  const setStrategy = useCallback((p: Partial<StrategyParams>) => setState((s) => ({ ...s, strategy: { ...s.strategy, ...p } })), []);
+  const setBot = useCallback(
+    (running: boolean, symbol?: string) =>
+      setState((s) => {
+        if (running && s.risk.killSwitch) return alert(s, "warn", "Reset the kill switch before starting the bot.");
+        return log({ ...s, botRunning: running, botSymbol: symbol ?? s.botSymbol }, "system", `Bot ${running ? "started" : "stopped"} on ${symbol ?? s.botSymbol}`);
+      }),
+    [],
+  );
+  const killSwitch = useCallback(
+    () =>
+      setState((s) => {
+        let n: State = { ...s, botRunning: false, proposals: [], risk: { ...s.risk, killSwitch: true } };
+        for (const p of s.positions) n = closePos(n, p.id, "Kill switch");
+        n = log(n, "risk", "EMERGENCY KILL SWITCH: bot halted, all positions closed, new orders blocked");
+        return alert(n, "danger", "Kill switch activated. All positions closed.");
+      }),
+    [],
+  );
+  const resetKill = useCallback(() => setState((s) => log({ ...s, risk: { ...s.risk, killSwitch: false } }, "risk", "Kill switch reset by user")), []);
+  const acceptProposal = useCallback(
+    (id: number) =>
+      setState((s) => {
+        const pr = s.proposals.find((p) => p.id === id);
+        if (!pr || pr.signal.side === "none") return s;
+        const price = lastPrice(s, pr.symbol);
+        const n = { ...s, proposals: s.proposals.filter((p) => p.id !== id) };
+        return place(n, { symbol: pr.symbol, side: pr.signal.side, qty: sizeFor(n, price), price, leverage: 1, stopLoss: pr.signal.stop, takeProfit: pr.signal.takeProfit, confirmed: true }, "Confirmed signal");
+      }),
+    [],
+  );
+  const dismissProposal = useCallback((id: number) => setState((s) => log({ ...s, proposals: s.proposals.filter((p) => p.id !== id) }, "decision", "Signal dismissed by user")), []);
+  const setLiveConfigured = useCallback((v: boolean) => setState((s) => (s.liveConfigured === v ? s : { ...s, liveConfigured: v })), []);
+  const setMode = useCallback(
+    (m: TradingMode) =>
+      setState((s) => {
+        if (m === "live" && !s.liveConfigured) return alert(log(s, "risk", "Live mode refused: not configured"), "warn", "Live trading is not configured.");
+        return log({ ...s, mode: m }, "system", `Mode set to ${m.toUpperCase()}`);
+      }),
+    [],
+  );
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const evaluateNow = useCallback((symbol: string) => evaluate((stateRef.current.candles[symbol] ?? []).slice(0, -1), stateRef.current.strategy), []);
+
+  const value = useMemo<Ctx>(
+    () => ({ state, equity: equityOf(state), placeOrder, closePosition, setRisk, setStrategy, setBot, killSwitch, resetKill, acceptProposal, dismissProposal, setLiveConfigured, setMode, evaluateNow }),
+    [state, placeOrder, closePosition, setRisk, setStrategy, setBot, killSwitch, resetKill, acceptProposal, dismissProposal, setLiveConfigured, setMode, evaluateNow],
+  );
+  return <TradingContext.Provider value={value}>{children}</TradingContext.Provider>;
+}
+
+export function useTrading() {
+  const c = useContext(TradingContext);
+  if (!c) throw new Error("useTrading must be used inside TradingProvider");
+  return c;
+}
+
+export { defaultStops };
