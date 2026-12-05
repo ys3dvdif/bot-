@@ -6,7 +6,7 @@ export function rollDailyRiskBaseline(
   now: number,
   currentEquity: number,
 ): DailyRiskBaseline {
-  if (!Number.isFinite(now) || now < 0 || !Number.isFinite(currentEquity) || currentEquity <= 0) {
+  if (!Number.isFinite(now) || now < 0 || now > 8_640_000_000_000_000 || !Number.isFinite(currentEquity) || currentEquity <= 0) {
     return baseline;
   }
   const dayKey = new Date(now).toISOString().slice(0, 10);
