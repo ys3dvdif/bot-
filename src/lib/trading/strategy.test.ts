@@ -58,4 +58,35 @@ describe("strategy input validation", () => {
     expect(signal.side).toBe("none");
     expect(signal.reasons[0]).toMatch(/Invalid OHLCV/);
   });
+  it("uses independently supplied closed higher-timeframe candles", () => {
+    const higher = Array.from({ length: 40 }, (_, i) => ({
+      t: i * 4 * 60 * 60_000,
+      o: 100 + i,
+      h: 102 + i,
+      l: 99 + i,
+      c: 101 + i,
+      v: 100 + i,
+    }));
+    const signal = evaluate(validCandles, DEFAULT_STRATEGY, higher);
+    expect(signal.htfTrend).toBe("up");
+  });
+
+  it("fails closed when independent higher-timeframe data is malformed or insufficient", () => {
+    const short = validCandles.slice(0, 10);
+    const insufficient = evaluate(validCandles, DEFAULT_STRATEGY, short);
+    expect(insufficient.side).toBe("none");
+    expect(insufficient.reasons[0]).toMatch(/NO_TRADE/);
+
+    const malformed = Array.from({ length: 40 }, (_, i) => ({
+      t: i * 60_000,
+      o: 100 + i,
+      h: 102 + i,
+      l: 99 + i,
+      c: i === 39 ? Number.NaN : 101 + i,
+      v: 100 + i,
+    }));
+    const invalid = evaluate(validCandles, DEFAULT_STRATEGY, malformed);
+    expect(invalid.side).toBe("none");
+    expect(invalid.reasons[0]).toMatch(/NO_TRADE/);
+  });
 });
