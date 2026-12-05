@@ -42,6 +42,9 @@ type BacktestInput = {
   leverage: number;
   feePct: number;
   slippagePct: number;
+  fundingRatePct: number;
+  maintenanceMarginPct: number;
+  liquidationFeePct: number;
 };
 
 function localDateInput(date: Date) {
@@ -69,6 +72,9 @@ function Page() {
   const [leverage, setLeverage] = useState("1");
   const [feePct, setFeePct] = useState("0.04");
   const [slippagePct, setSlippagePct] = useState("0.02");
+  const [fundingRatePct, setFundingRatePct] = useState("0.01");
+  const [maintenanceMarginPct, setMaintenanceMarginPct] = useState("0.5");
+  const [liquidationFeePct, setLiquidationFeePct] = useState("0.5");
   const [validationError, setValidationError] = useState("");
 
   const mutation = useMutation({
@@ -94,6 +100,9 @@ function Page() {
       leverage: Number(leverage),
       feePct: Number(feePct),
       slippagePct: Number(slippagePct),
+      fundingRatePct: Number(fundingRatePct),
+      maintenanceMarginPct: Number(maintenanceMarginPct),
+      liquidationFeePct: Number(liquidationFeePct),
     };
 
     if (!Number.isFinite(from) || !Number.isFinite(to) || from >= to) {
@@ -123,6 +132,12 @@ function Page() {
     }
     if (numeric.feePct < 0 || numeric.feePct > 1 || numeric.slippagePct < 0 || numeric.slippagePct > 2) {
       setValidationError("Fee must be 0–1% and slippage must be 0–2% per fill.");
+      return;
+    }
+
+    if (Math.abs(numeric.fundingRatePct) > 5 || numeric.maintenanceMarginPct < 0 ||
+      numeric.maintenanceMarginPct >= 100 / numeric.leverage || numeric.liquidationFeePct < 0 || numeric.liquidationFeePct > 20) {
+      setValidationError("Funding must be -5% to +5% per 8 hours; maintenance margin must be below initial margin; liquidation fee must be 0–20%.");
       return;
     }
 
@@ -194,6 +209,18 @@ function Page() {
             <span className="text-muted-foreground">Slippage per fill (%)</span>
             <Input type="number" min="0" max="2" step="0.01" value={slippagePct} onChange={(event) => setSlippagePct(event.target.value)} />
           </label>
+          <label className="space-y-1.5 text-sm">
+            <span className="text-muted-foreground">Assumed funding rate per 8h (%)</span>
+            <Input type="number" min="-5" max="5" step="0.001" value={fundingRatePct} onChange={(event) => setFundingRatePct(event.target.value)} />
+          </label>
+          <label className="space-y-1.5 text-sm">
+            <span className="text-muted-foreground">Maintenance margin assumption (%)</span>
+            <Input type="number" min="0" max="19" step="0.1" value={maintenanceMarginPct} onChange={(event) => setMaintenanceMarginPct(event.target.value)} />
+          </label>
+          <label className="space-y-1.5 text-sm">
+            <span className="text-muted-foreground">Liquidation fee assumption (%)</span>
+            <Input type="number" min="0" max="20" step="0.01" value={liquidationFeePct} onChange={(event) => setLiquidationFeePct(event.target.value)} />
+          </label>
         </div>
 
         {validationError && (
@@ -230,6 +257,8 @@ function Page() {
               <Metric label="Win rate" value={`${result.winRatePct.toFixed(1)}%`} />
               <Metric label="Profit factor" value={result.profitFactor == null ? "N/A" : result.profitFactor.toFixed(2)} />
               <Metric label="Closed trades" value={String(result.trades.length)} />
+              <Metric label="Net funding paid" value={money(result.fundingPaid)} positive={result.fundingPaid <= 0} />
+              <Metric label="Liquidations" value={String(result.liquidationCount)} positive={result.liquidationCount === 0} />
               <Metric label="Candles tested" value={result.candleCount.toLocaleString()} />
               <Metric label="Initial capital" value={money(numericSafe(capital, 10_000))} />
             </div>
@@ -239,6 +268,9 @@ function Page() {
               <span>Slippage: {slippagePct}% per fill</span>
               <span>Position cap: {positionPct}%</span>
               <span>Leverage: {leverage}x</span>
+              <span>Funding: {fundingRatePct}% / 8h</span>
+              <span>Maintenance: {maintenanceMarginPct}% (assumed)</span>
+              <span>Liquidation fee: {liquidationFeePct}% (assumed)</span>
             </div>
           </Panel>
 
@@ -315,7 +347,7 @@ function Page() {
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[760px] text-sm">
                   <thead><tr className="border-b border-border text-left text-xs text-muted-foreground">
-                    <th className="py-2 pr-3">Side</th><th className="py-2 pr-3">Quantity</th><th className="py-2 pr-3">Entry</th><th className="py-2 pr-3">Exit</th><th className="py-2 pr-3">P&amp;L</th><th className="py-2 pr-3">Fees</th><th className="py-2 pr-3">Opened</th><th className="py-2">Exit reason</th>
+                    <th className="py-2 pr-3">Side</th><th className="py-2 pr-3">Quantity</th><th className="py-2 pr-3">Entry</th><th className="py-2 pr-3">Exit</th><th className="py-2 pr-3">P&amp;L</th><th className="py-2 pr-3">Fees</th><th className="py-2 pr-3">Funding</th><th className="py-2 pr-3">Opened</th><th className="py-2">Exit reason</th>
                   </tr></thead>
                   <tbody>{result.trades.map((trade) => (
                     <tr key={trade.id} className="border-b border-border/60">
@@ -325,6 +357,7 @@ function Page() {
                       <td className="num py-2 pr-3">{money(trade.exit)}</td>
                       <td className={`num py-2 pr-3 font-medium ${trade.pnl >= 0 ? "text-profit" : "text-loss"}`}>{money(trade.pnl)}</td>
                       <td className="num py-2 pr-3">{money(trade.fees)}</td>
+                      <td className="num py-2 pr-3">{money(trade.fundingPaid ?? 0)}</td>
                       <td className="py-2 pr-3">{new Date(trade.openedAt).toLocaleString()}</td>
                       <td className="py-2">{trade.reason}</td>
                     </tr>
@@ -338,7 +371,7 @@ function Page() {
 
       <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/20 p-3 text-xs text-muted-foreground">
         {result && result.totalReturnPct >= 0 ? <TrendingUp className="mt-0.5 h-4 w-4 shrink-0" /> : <TrendingDown className="mt-0.5 h-4 w-4 shrink-0" />}
-        Backtests are sensitive to data quality, fees, slippage and assumptions. Intrabar stop/target collisions are resolved conservatively (stop first). Historical results do not predict future results. The strategy is deterministic and is not a machine-learning predictor.
+        Backtests are sensitive to data quality, fees, slippage, funding assumptions and margin tiers. Funding is a constant user-supplied rate settled every 8 hours; liquidation uses a simplified maintenance-margin formula and candle OHLC as a proxy, not exchange mark-price or tier data. Intrabar liquidation is prioritized over stops/targets. Historical results do not predict future results. The strategy is deterministic and is not a machine-learning predictor.
       </div>
       <RiskNotice />
     </div>
