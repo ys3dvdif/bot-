@@ -5,6 +5,7 @@ import { runBacktest } from "./trading/backtest";
 import { DEFAULT_STRATEGY, type Timeframe } from "./trading/types";
 import { fetchTheTrueTradeContracts, fetchTheTrueTradeOrderBook } from "./trading/thetruetrade";
 import { fetchBinanceUsdMFuturesCandles } from "./trading/binance-futures";
+import { fetchPreferredQuote } from "./trading/quote-source";
 
 export const getCredentialStatus = createServerFn({ method: "GET" }).handler(async () => credentialStatus());
 
@@ -49,9 +50,8 @@ export const runBacktestFn = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data }) => {
-    const adapter = createPaperAdapter();
     const tf = data.timeframe as Timeframe;
-    const candles = (await adapter.fetchOHLCV(data.symbol, tf, data.from, 100_000)).filter((c) => c.t <= data.to).slice(0, 3000);
+    const candles = await fetchBinanceUsdMFuturesCandles(data.symbol, tf, data.from, data.to);
     const r = runBacktest(candles, { ...DEFAULT_STRATEGY, ...data.strategy }, data);
     const stride = Math.max(1, Math.floor(r.equity.length / 400));
     return {
@@ -60,6 +60,7 @@ export const runBacktestFn = createServerFn({ method: "POST" })
       equity: r.equity.filter((_, i) => i % stride === 0),
       trades: r.trades.map((t) => ({ ...t, symbol: data.symbol })),
       candleCount: candles.length,
+      candleSource: "Binance USD-M Futures" as const,
     };
   });
 
@@ -151,6 +152,24 @@ export const getBinanceFuturesCandles = createServerFn({ method: "GET" })
         fetchedAt: Date.now(),
         candles: [],
         error: error instanceof Error ? error.message : "Candle data is unavailable",
+      };
+    }
+  });
+
+
+/** Preferred read-only perpetual quote: TheTrueTrade first, Binance fallback. */
+export const getPreferredMarketQuote = createServerFn({ method: "GET" })
+  .inputValidator((d) => z.object({
+    symbol: z.string().regex(/^[A-Z0-9]{2,20}\/[A-Z0-9]{2,10}$/),
+  }).parse(d))
+  .handler(async ({ data }) => {
+    try {
+      return { ok: true as const, quote: await fetchPreferredQuote(data.symbol) };
+    } catch (error) {
+      return {
+        ok: false as const,
+        symbol: data.symbol,
+        error: error instanceof Error ? error.message : "Market quote is unavailable",
       };
     }
   });
