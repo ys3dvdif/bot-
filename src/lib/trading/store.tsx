@@ -56,6 +56,8 @@ type State = {
   liveConfigured: boolean;
   strategy: StrategyParams;
   strategyRegistry: StrategyRegistry;
+  trialStartTradeCount: number;
+  trialPeakEquity: number;
   risk: RiskSettings;
   equityHistory: { t: number; equity: number }[];
 };
@@ -86,6 +88,8 @@ function initState(): State {
     liveConfigured: false,
     strategy: DEFAULT_STRATEGY,
     strategyRegistry: createStrategyRegistry(DEFAULT_STRATEGY, ANCHOR),
+    trialStartTradeCount: 0,
+    trialPeakEquity: START_BALANCE,
     risk: DEFAULT_RISK,
     equityHistory: [],
   };
@@ -122,7 +126,39 @@ function closePos(s: State, id: string, reason: string, at?: number): State {
   const trade: Trade = { id: p.id, symbol: p.symbol, side: p.side, qty: p.qty, entry: p.entry, exit, pnl, fees, openedAt: p.openedAt, closedAt: s.now, reason };
   let next: State = { ...s, positions: s.positions.filter((x) => x.id !== id), trades: [trade, ...s.trades], balance: s.balance + pnl };
   next = log(next, "order_response", `Closed ${p.side} ${p.symbol} @ ${exit.toFixed(4)} (${reason}) P&L ${pnl.toFixed(2)}`, trade);
-  return next;
+  return monitorStrategyTrial(next);
+}
+
+const PAPER_TRIAL_POLICY: TrialPolicy = { minimumTrades: 8, maximumDrawdownPct: 12 };
+
+function monitorStrategyTrial(s: State): State {
+  if (!s.strategyRegistry.trialProfileId) return s;
+  const closedTrades = Math.max(0, s.trades.length - s.trialStartTradeCount);
+  if (closedTrades === 0) return s;
+  const trialTrades = s.trades.slice(0, closedTrades);
+  const expectancy = trialTrades.reduce((sum, trade) => sum + trade.pnl, 0) / closedTrades;
+  const equity = equityOf(s);
+  const peak = Math.max(s.trialPeakEquity, equity);
+  const drawdownPct = peak > 0 ? ((peak - equity) / peak) * 100 : 0;
+  try {
+    const result = observePaperTrial(s.strategyRegistry, {
+      at: s.now, closedTrades, expectancy, drawdownPct,
+    }, PAPER_TRIAL_POLICY);
+    let next: State = { ...s, trialPeakEquity: peak, strategyRegistry: result.registry };
+    if (result.changed) {
+      const active = result.registry.profiles.find((profile) => profile.id === result.registry.activeProfileId);
+      next = { ...next, strategy: active ? { ...active.params } : s.strategy,
+        trialStartTradeCount: next.trades.length, trialPeakEquity: equityOf(next) };
+      next = alert(next, "warn", result.reason);
+      return log(next, "risk", result.reason, { closedTrades, expectancy, drawdownPct });
+    }
+    if (closedTrades >= PAPER_TRIAL_POLICY.minimumTrades && result.reason === "Trial remains within limits") {
+      return log(next, "decision", `Paper trial check: ${closedTrades} closed trades, expectancy ${expectancy.toFixed(2)}, drawdown ${drawdownPct.toFixed(2)}%`);
+    }
+    return next;
+  } catch (error) {
+    return log(s, "error", error instanceof Error ? error.message : "Automatic paper trial monitoring failed");
+  }
 }
 
 function place(s: State, req: OrderRequest, source: string): State {
@@ -243,6 +279,8 @@ export function TradingProvider({ children }: { children: ReactNode }) {
           if (closeBar) next = [...next, { t: updated.t + STEP, o: c, h: c, l: c, c, v: 0 }].slice(-400);
           s.candles[info.symbol] = next;
         }
+        // Track the peak equity throughout a paper trial, including unrealized drawdown.
+        if (s.strategyRegistry.trialProfileId) s = { ...s, trialPeakEquity: Math.max(s.trialPeakEquity, equityOf(s)) };
         // Stop-loss / take-profit monitoring
         for (const p of s.positions) {
           const px = lastPrice(s, p.symbol);
@@ -363,11 +401,11 @@ export function TradingProvider({ children }: { children: ReactNode }) {
       const strategyRegistry = startPaperTrial(s.strategyRegistry, id);
       const active = strategyRegistry.profiles.find((p) => p.id === strategyRegistry.activeProfileId);
       if (!active) return log(s, "error", "Paper trial has no active strategy profile");
-      return log({ ...s, strategyRegistry, strategy: { ...active.params } }, "system", `Paper-only strategy trial started: ${id}`);
+      return log({ ...s, strategyRegistry, strategy: { ...active.params }, trialStartTradeCount: s.trades.length, trialPeakEquity: equityOf(s) }, "system", `Paper-only strategy trial started: ${id}`);
     } catch (error) { return log(s, "error", error instanceof Error ? error.message : "Paper trial could not start"); }
   }), []);
   const completeStrategyTrial = useCallback((id: string) => setState((s) => {
-    try { const strategyRegistry = completePaperTrial(s.strategyRegistry, id); return log({ ...s, strategyRegistry }, "system", strategyRegistry.lastDecision); }
+    try { const strategyRegistry = completePaperTrial(s.strategyRegistry, id); return log({ ...s, strategyRegistry, trialStartTradeCount: s.trades.length, trialPeakEquity: equityOf(s) }, "system", strategyRegistry.lastDecision); }
     catch (error) { return log(s, "error", error instanceof Error ? error.message : "Paper trial could not complete"); }
   }), []);
   const observeStrategyTrial = useCallback((observation: TrialObservation, policy: TrialPolicy) => setState((s) => {
