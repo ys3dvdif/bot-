@@ -83,7 +83,7 @@ function Page() {
     const failures: string[] = [];
     try {
       const config = { initialCapital: 10_000, positionPct: 10, leverage: 1, feePct: 0.04, slippagePct: 0.02, maintenanceMarginPct: 0.5, liquidationFeePct: 0.5 };
-      const validation = { folds: 3, testFraction: 0.3, minimumTradesPerFold: 3, minimumReturnImprovementPct: 0.1, maximumDrawdownPct: 15, minimumPositiveReturnFolds: 2, maximumFoldUnderperformancePct: 5 };
+      const validation = { folds: 3, testFraction: 0.3, minimumTradesPerFold: 3, minimumReturnImprovementPct: 0.1, maximumDrawdownPct: 15, minimumPositiveReturnFolds: 2, maximumFoldUnderperformancePct: 5, minimumDistinctRegimes: 2 };
       for (const profile of pending) {
         try {
           const evaluation = evaluateStrategyCandidate(historicalCandles, baseline.params, { id: profile.id, params: profile.params }, config, validation);
@@ -181,7 +181,7 @@ function Page() {
             <Button onClick={evaluatePendingCandidates} disabled={!historicalCandles.length || !dataQuality?.usable || !registry.profiles.some((profile) => profile.status === "candidate") || !!trial || evaluating}>
               {evaluating ? "Evaluating candidates…" : "Evaluate pending candidates"}
             </Button>
-            <span className="text-xs text-muted-foreground">3 chronological folds · at least 2 positive folds · max 5% weak-fold underperformance · 15% max drawdown</span>
+            <span className="text-xs text-muted-foreground">3 chronological folds · at least 2 distinct market regimes · at least 2 positive folds · max 5% weak-fold underperformance · 15% max drawdown</span>
           </div>
         </div>
       </Panel>
@@ -196,12 +196,12 @@ function Page() {
                   <span className="text-xs text-muted-foreground">{new Date(run.createdAt).toLocaleString()}</span>
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">{run.candleCount.toLocaleString()} candles · {new Date(run.firstCandleAt).toLocaleDateString()} – {new Date(run.lastCandleAt).toLocaleDateString()} · Baseline {run.baselineProfileId}</p>
-                <p className="mt-1 text-xs text-muted-foreground">Policy: {run.policy.folds} folds · {run.policy.minimumPositiveReturnFolds} positive folds · {run.policy.maximumFoldUnderperformancePct}% max weak-fold loss · {run.policy.testFraction * 100}% test window · {run.policy.feePct}% fee · {run.policy.slippagePct}% slippage · {run.policy.leverage}x leverage · {run.policy.maximumDrawdownPct}% max drawdown</p>
+                <p className="mt-1 text-xs text-muted-foreground">Policy: {run.policy.folds} folds · {run.policy.minimumPositiveReturnFolds} positive folds · {run.policy.minimumDistinctRegimes} distinct regimes · {run.policy.maximumFoldUnderperformancePct}% max weak-fold loss · {run.policy.testFraction * 100}% test window · {run.policy.feePct}% fee · {run.policy.slippagePct}% slippage · {run.policy.leverage}x leverage · {run.policy.maximumDrawdownPct}% max drawdown</p>
                 <div className="mt-2 space-y-1">
                   {run.outcomes.map((outcome) => (
                     <div key={outcome.candidateId} className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span>{outcome.candidateId} · {outcome.promoted ? "Passed" : "Rejected"}</span>
-                      <span className="text-muted-foreground">Median return Δ {outcome.medianReturnImprovementPct.toFixed(2)}% · Positive folds {outcome.positiveReturnFolds} · Weakest fold Δ {outcome.worstFoldReturnImprovementPct.toFixed(2)}% · Max DD {outcome.worstDrawdownPct.toFixed(2)}%</span>
+                      <span className="text-muted-foreground">Median return Δ {outcome.medianReturnImprovementPct.toFixed(2)}% · Regimes {outcome.regimesCovered}/{outcome.minimumDistinctRegimes} · Positive folds {outcome.positiveReturnFolds} · Weakest fold Δ {outcome.worstFoldReturnImprovementPct.toFixed(2)}% · Max DD {outcome.worstDrawdownPct.toFixed(2)}%</span>
                     </div>
                   ))}
                 </div>
@@ -261,7 +261,7 @@ function Page() {
                     <span>Folds: {profile.evaluation.folds.length}</span>
                     <span>Return improvement: {profile.evaluation.medianReturnImprovementPct.toFixed(2)}%</span>
                     <span>Worst drawdown: {profile.evaluation.worstDrawdownPct.toFixed(2)}%</span>
-                    <span>Trades: {profile.evaluation.folds.reduce((n, fold) => n + fold.candidate.trades.length, 0)}</span>\n                    <span>Positive folds: {profile.evaluation.positiveReturnFolds}</span>\n                    <span>Weakest fold Δ: {profile.evaluation.worstFoldReturnImprovementPct.toFixed(2)}%</span>
+                    <span>Trades: {profile.evaluation.folds.reduce((n, fold) => n + fold.candidate.trades.length, 0)}</span>\n                    <span>Regimes covered: {profile.evaluation.regimesCovered}/{profile.evaluation.minimumDistinctRegimes}</span>\n                    <span>Positive folds: {profile.evaluation.positiveReturnFolds}</span>\n                    <span>Weakest fold Δ: {profile.evaluation.worstFoldReturnImprovementPct.toFixed(2)}%</span>
                   </div>
                   <p className="mt-2 text-xs text-muted-foreground">{profile.evaluation.reason}</p>
                 </>
