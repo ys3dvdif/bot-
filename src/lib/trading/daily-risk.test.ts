@@ -19,5 +19,6 @@ describe("daily risk baseline", () => {
     const baseline = { dayKey: "2026-12-05", dayStartEquity: 10_000 };
     expect(rollDailyRiskBaseline(baseline, Date.now(), Number.NaN)).toBe(baseline);
     expect(rollDailyRiskBaseline(baseline, Number.NaN, 9_000)).toBe(baseline);
+    expect(rollDailyRiskBaseline(baseline, 8_640_000_000_000_001, 9_000)).toBe(baseline);
   });
 });
