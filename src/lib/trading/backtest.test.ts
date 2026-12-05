@@ -154,6 +154,52 @@ describe("backtest validation and risk-based sizing", () => {
     expect(result.trades[0]?.fees).toBeGreaterThan(0);
   });
 
+  it("uses actual historical funding rates and settlement mark prices", () => {
+    mockedEvaluate.mockReturnValueOnce(longSignal).mockReturnValue(noSignal);
+    const eventTime = candles[107]!.t;
+    const result = runBacktest(candles, DEFAULT_STRATEGY, {
+      initialCapital: 10_000, positionPct: 10, leverage: 1,
+      feePct: 0, slippagePct: 0,
+      fundingEvents: [{ fundingTime: eventTime, fundingRate: 0.001, markPrice: 200 }],
+    });
+    expect(result.trades).toHaveLength(1);
+    expect(result.trades[0]!.fundingPaid).toBeGreaterThan(0);
+    expect(result.fundingPaid).toBeCloseTo(result.trades[0]!.fundingPaid);
+  });
+
+  it("uses aligned mark-price lows/highs for liquidation rather than last-trade OHLC", () => {
+    mockedEvaluate.mockReturnValueOnce(longSignal).mockReturnValue(noSignal);
+    const markPriceCandles = candles.map((c) => ({ ...c }));
+    markPriceCandles[107]!.l = 89;
+    const result = runBacktest(candles, DEFAULT_STRATEGY, {
+      initialCapital: 10_000, positionPct: 100, leverage: 10,
+      feePct: 0.04, slippagePct: 0, maintenanceMarginPct: 0.5,
+      liquidationFeePct: 0.5, markPriceCandles,
+    });
+    expect(result.liquidationCount).toBe(1);
+    expect(result.trades[0]!.reason).toContain("Liquidation");
+  });
+
+  it("rejects mark-price series that are not exactly timestamp-aligned", () => {
+    const markPriceCandles = candles.map((c) => ({ ...c }));
+    markPriceCandles[5]!.t += 1;
+    expect(() => runBacktest(candles, DEFAULT_STRATEGY, {
+      initialCapital: 10_000, positionPct: 10, leverage: 1,
+      feePct: 0, slippagePct: 0, markPriceCandles,
+    })).toThrow("align one-to-one");
+  });
+
+  it("rejects unsorted or invalid historical funding events", () => {
+    expect(() => runBacktest(candles, DEFAULT_STRATEGY, {
+      initialCapital: 10_000, positionPct: 10, leverage: 1,
+      feePct: 0, slippagePct: 0,
+      fundingEvents: [
+        { fundingTime: candles[108]!.t, fundingRate: 0.001, markPrice: 100 },
+        { fundingTime: candles[107]!.t, fundingRate: 0.001, markPrice: 100 },
+      ],
+    })).toThrow("strictly ordered");
+  });
+
   it("rejects impossible maintenance margin assumptions for selected leverage", () => {
     expect(() => runBacktest(candles, DEFAULT_STRATEGY, {
       initialCapital: 10_000, positionPct: 10, leverage: 10,
