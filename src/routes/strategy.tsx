@@ -153,6 +153,25 @@ function Page() {
             </div>
             <p className="mt-3 text-xs text-muted-foreground">Source: {result.source} · Fetched {new Date(result.fetchedAt).toLocaleString()} · The signal is not an execution instruction.</p>
           </Panel>
+          <Panel title="Market Data Freshness">
+            <div className="grid gap-3 md:grid-cols-2">
+              {(["primary", "higher"] as const).map((feed) => {
+                const item = result.freshness[feed];
+                return (
+                  <div key={feed} className="rounded-lg border border-border p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-semibold">{feed === "primary" ? "Primary timeframe" : "Higher timeframe"}</p>
+                      <span className={`text-xs font-semibold ${item.fresh ? "text-profit" : "text-loss"}`}>{item.fresh ? "FRESH" : "STALE / UNAVAILABLE"}</span>
+                    </div>
+                    <p className="mt-2 text-xs text-muted-foreground">{item.latestCloseAt == null ? "No closed candle timestamp" : `Last close: ${new Date(item.latestCloseAt).toLocaleString()}`}</p>
+                    <p className="text-xs text-muted-foreground">{item.ageMs == null ? "Age unavailable" : `Age: ${Math.round(item.ageMs / 1000)} seconds · Limit: ${Math.round(item.maxAgeMs / 1000)} seconds`}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{item.explanation}</p>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">A stale or unavailable feed blocks the final decision. Freshness is checked against the last fully closed candle, not the server fetch time alone.</p>
+          </Panel>
           <Panel title="Confluence Decision Engine">
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <Metric label="Combined directional score" value={`${result.confluence.score}/100`} />
