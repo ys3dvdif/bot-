@@ -80,7 +80,11 @@ export function runWalkForwardBacktest(
     const end = testStartIndex + testBars;
     const window = candles.slice(start, end);
     const splitAt = candles[testStartIndex]!.t;
-    const result = runBacktest(window, strategy, { ...config, tradeStartAt: splitAt });
+    const result = runBacktest(window, strategy, {
+      ...config,
+      markPriceCandles: config.markPriceCandles?.slice(start, end),
+      tradeStartAt: splitAt,
+    });
     const testEnd = candles[end - 1]!.t;
     folds.push({
       index: ++foldIndex,
