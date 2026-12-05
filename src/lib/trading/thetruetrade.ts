@@ -72,14 +72,28 @@ async function getJson(path: string, fetcher: FetchLike): Promise<unknown> {
 }
 
 export async function fetchTheTrueTradeContracts(fetcher: FetchLike = fetch): Promise<TheTrueTradeContract[]> {
-  const payload = await getJson("/futures/coingecko/contracts", fetcher);
+  // TheTrueTrade publishes two equivalent public contract feeds. Prefer CoinGecko;
+  // use CoinMarketCap only when the preferred endpoint itself is unavailable.
+  let payload: unknown;
+  let feed: "coingecko" | "coinmarketcap" = "coingecko";
+  try {
+    payload = await getJson("/futures/coingecko/contracts", fetcher);
+  } catch (primaryError) {
+    try {
+      payload = await getJson("/futures/coinmarketcap/contracts", fetcher);
+      feed = "coinmarketcap";
+    } catch {
+      throw primaryError;
+    }
+  }
   if (!Array.isArray(payload)) throw new Error("TheTrueTrade returned an invalid contracts response");
 
   return payload.map((item): TheTrueTradeContract => {
     if (!record(item) || typeof item.ticker_id !== "string" || !/^[A-Z0-9]+-PERP$/.test(item.ticker_id)) {
       throw new Error("TheTrueTrade returned an invalid contract identifier");
     }
-    if (typeof item.base_currency !== "string" || typeof item.target_currency !== "string") {
+    const quoteCurrency = feed === "coingecko" ? item.target_currency : item.quote_currency;
+    if (typeof item.base_currency !== "string" || typeof quoteCurrency !== "string") {
       throw new Error("TheTrueTrade returned invalid contract currencies");
     }
     let bid = decimal(item.bid, "bid", true);
@@ -99,14 +113,14 @@ export async function fetchTheTrueTradeContracts(fetcher: FetchLike = fetch): Pr
     return {
       tickerId: item.ticker_id,
       baseCurrency: item.base_currency,
-      quoteCurrency: item.target_currency,
+      quoteCurrency,
       lastPrice: decimal(item.last_price, "last price")!,
       bid,
       ask,
       high: decimal(item.high, "high", true),
       low: decimal(item.low, "low", true),
       baseVolume: decimal(item.base_volume, "base volume", true),
-      quoteVolume: decimal(item.target_volume, "quote volume", true),
+      quoteVolume: decimal(feed === "coingecko" ? item.target_volume : item.quote_volume, "quote volume", true),
       openInterest: decimal(item.open_interest, "open interest", true),
       openInterestUsd: decimal(item.open_interest_usd, "open interest USD", true),
       indexPrice: decimal(item.index_price, "index price", true),
@@ -136,7 +150,18 @@ export async function fetchTheTrueTradeOrderBook(
   now = Date.now(),
 ): Promise<TheTrueTradeOrderBook> {
   if (!/^[A-Z0-9]+-PERP$/.test(tickerId)) throw new Error("Invalid TheTrueTrade ticker identifier");
-  const payload = await getJson(`/futures/coingecko/orderbook/${encodeURIComponent(tickerId)}`, fetcher);
+  // Both documented public compatibility feeds expose the same depth structure.
+  // Keep CoinGecko as primary and fall back to CoinMarketCap only on request failure.
+  let payload: unknown;
+  try {
+    payload = await getJson(`/futures/coingecko/orderbook/${encodeURIComponent(tickerId)}`, fetcher);
+  } catch (primaryError) {
+    try {
+      payload = await getJson(`/futures/coinmarketcap/orderbook/${encodeURIComponent(tickerId)}`, fetcher);
+    } catch {
+      throw primaryError;
+    }
+  }
   if (!record(payload) || payload.ticker_id !== tickerId || !Number.isSafeInteger(payload.timestamp)) {
     throw new Error("TheTrueTrade returned an invalid order book");
   }
