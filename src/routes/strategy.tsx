@@ -153,6 +153,32 @@ function Page() {
             </div>
             <p className="mt-3 text-xs text-muted-foreground">Source: {result.source} · Fetched {new Date(result.fetchedAt).toLocaleString()} · The signal is not an execution instruction.</p>
           </Panel>
+          <Panel title="Confluence Decision Engine">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <Metric label="Combined directional score" value={`${result.confluence.score}/100`} />
+              <Metric label="Supporting components" value={String(result.confluence.agreementCount)} />
+              <Metric label="Opposing components" value={String(result.confluence.conflictCount)} />
+              <Metric label="Base strategy score" value={`${result.baseSignal.score}/100`} />
+            </div>
+            <div className="mt-3 space-y-2">
+              {result.confluence.components.map((component) => (
+                <div key={component.name} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
+                  <div>
+                    <p className="text-sm font-medium">{component.name}</p>
+                    <p className="text-xs text-muted-foreground">{component.note}</p>
+                  </div>
+                  <span className={`text-xs font-semibold ${component.direction === "bullish" ? "text-profit" : component.direction === "bearish" ? "text-loss" : "text-muted-foreground"}`}>{component.direction.toUpperCase()}</span>
+                </div>
+              ))}
+            </div>
+            <div className="mt-3 rounded-lg border border-border bg-muted/20 p-3">
+              <p className="text-sm font-semibold">{result.noTrade ? "NO TRADE · Confluence gate blocked entry" : "Confluence gate passed"}</p>
+              <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
+                {result.confluence.reasons.map((reason, index) => <li key={index}>• {reason}</li>)}
+              </ul>
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">{result.confluence.explanation}</p>
+          </Panel>
           <Panel title="Market Structure · BOS / CHoCH / Liquidity">
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <Metric label="Structure bias" value={result.marketStructure.bias.toUpperCase()} />
