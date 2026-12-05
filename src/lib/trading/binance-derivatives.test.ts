@@ -68,3 +68,33 @@ describe("Binance USD-M historical derivatives data", () => {
       .rejects.toThrow("invalid funding rate");
   });
 });
+
+
+describe("Binance account leverage brackets", () => {
+  it("parses the signed read-only leverage bracket response", async () => {
+    const fetcher = vi.fn().mockResolvedValue(response([{
+      symbol: "BTCUSDT",
+      brackets: [
+        { notionalFloor: 0, notionalCap: 50_000, maintMarginRatio: 0.004, cum: 0, initialLeverage: 125 },
+        { notionalFloor: 50_000, notionalCap: 250_000, maintMarginRatio: 0.005, cum: 50, initialLeverage: 100 },
+      ],
+    }]));
+    const result = await fetchBinanceLeverageBrackets("BTC/USDT", "read-only-key", "test-secret", fetcher, 1_700_000_000_000);
+    expect(result.brackets).toHaveLength(2);
+    expect(result.brackets[1]?.maintenanceAmount).toBe(50);
+    expect(String(fetcher.mock.calls[0]?.[0])).toContain("/fapi/v1/leverageBracket");
+    expect(fetcher.mock.calls[0]?.[1]?.headers).toMatchObject({ "X-MBX-APIKEY": "read-only-key" });
+    expect(String(fetcher.mock.calls[0]?.[0])).toContain("signature=");
+  });
+
+  it("rejects adjusted bracket multipliers and incomplete credentials", async () => {
+    const adjusted = vi.fn().mockResolvedValue(response([{
+      symbol: "BTCUSDT", notionalCoef: 1.5,
+      brackets: [{ notionalFloor: 0, notionalCap: 50_000, maintMarginRatio: 0.004, cum: 0, initialLeverage: 125 }],
+    }]));
+    await expect(fetchBinanceLeverageBrackets("BTC/USDT", "key", "secret", adjusted, 1_700_000_000_000))
+      .rejects.toThrow("multipliers are not yet supported");
+    await expect(fetchBinanceLeverageBrackets("BTC/USDT", "", "secret", adjusted, 1_700_000_000_000))
+      .rejects.toThrow("credentials are incomplete");
+  });
+});
