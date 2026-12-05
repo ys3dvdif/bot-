@@ -13,7 +13,7 @@ export const Route = createFileRoute("/versions")({
 });
 
 function Page() {
-  const { state, startStrategyTrial, completeStrategyTrial } = useTrading();
+  const { state, startStrategyTrial, completeStrategyTrial, generateStrategyCandidates } = useTrading();
   const registry = state.strategyRegistry;
   const active = registry.profiles.find((profile) => profile.id === registry.activeProfileId);
   const trial = registry.trialProfileId
@@ -39,6 +39,23 @@ function Page() {
           <Metric label="Next version number" value={String(registry.nextVersion)} />
         </div>
         <p className="mt-3 text-sm text-muted-foreground">{registry.lastDecision}</p>
+      </Panel>
+
+      <Panel title="Candidate generation">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="max-w-2xl">
+            <p className="text-sm">Generate up to 12 deterministic, one-parameter strategy variations around the active profile. Existing parameter sets are skipped; generation does not evaluate or activate candidates.</p>
+            <p className="mt-1 text-xs text-muted-foreground">Candidates remain pending until validated against chronological historical candles. Synthetic paper-feed results are not used as proof of strategy quality.</p>
+          </div>
+          <Button onClick={generateStrategyCandidates} disabled={!!trial}>
+            <GitBranch className="mr-2 h-4 w-4" /> Generate candidates
+          </Button>
+        </div>
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <Metric label="Awaiting evaluation" value={String(registry.profiles.filter((profile) => profile.status === "candidate").length)} />
+          <Metric label="Passed evaluation" value={String(registry.profiles.filter((profile) => profile.status === "eligible").length)} />
+          <Metric label="Rejected / retired" value={String(registry.profiles.filter((profile) => profile.status === "retired" && profile.evaluation).length)} />
+        </div>
       </Panel>
 
       <Panel title="Paper trial monitor">
@@ -82,6 +99,9 @@ function Page() {
                 </div>
                 <span className={`rounded-md px-2 py-1 text-xs font-semibold ${profile.status === "active" ? "bg-profit/15 text-profit" : profile.status === "rolled_back" ? "bg-loss/15 text-loss" : "bg-muted text-muted-foreground"}`}>{profile.status.replaceAll("_", " ").toUpperCase()}</span>
               </div>
+              {profile.status === "candidate" && (
+                <p className="mt-2 text-xs text-muted-foreground">Awaiting historical walk-forward evaluation. Not eligible for a paper trial yet.</p>
+              )}
               {profile.evaluation && (
                 <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-muted-foreground sm:grid-cols-4">
                   <span>Folds: {profile.evaluation.folds.length}</span>
