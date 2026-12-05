@@ -261,7 +261,10 @@ function Page() {
                     <span>Folds: {profile.evaluation.folds.length}</span>
                     <span>Return improvement: {profile.evaluation.medianReturnImprovementPct.toFixed(2)}%</span>
                     <span>Worst drawdown: {profile.evaluation.worstDrawdownPct.toFixed(2)}%</span>
-                    <span>Trades: {profile.evaluation.folds.reduce((n, fold) => n + fold.candidate.trades.length, 0)}</span>\n                    <span>Regimes covered: {profile.evaluation.regimesCovered}/{profile.evaluation.minimumDistinctRegimes}</span>\n                    <span>Positive folds: {profile.evaluation.positiveReturnFolds}</span>\n                    <span>Weakest fold Δ: {profile.evaluation.worstFoldReturnImprovementPct.toFixed(2)}%</span>
+                    <span>Trades: {profile.evaluation.folds.reduce((n, fold) => n + fold.candidate.trades.length, 0)}</span>
+                    <span>Regimes covered: {profile.evaluation.regimesCovered}/{profile.evaluation.minimumDistinctRegimes}</span>
+                    <span>Positive folds: {profile.evaluation.positiveReturnFolds}</span>
+                    <span>Weakest fold Δ: {profile.evaluation.worstFoldReturnImprovementPct.toFixed(2)}%</span>
                   </div>
                   <p className="mt-2 text-xs text-muted-foreground">{profile.evaluation.reason}</p>
                 </>
