@@ -55,7 +55,7 @@ describe("risk engine", () => {
   });
 
   it("includes estimated entry and stop-exit fees in the planned risk cap", () => {
-    const feeExceeding = { ...order, qty: 0.0197, price: 100, stopLoss: 95 };
+    const feeExceeding = { ...order, qty: 0.197, price: 100, stopLoss: 95 };
     const feeContext = { ...context, equity: 100 };
     const result = checkOrder(feeExceeding, { ...DEFAULT_RISK, maxPositionPct: 100, maxRiskPerTradePct: 1 }, feeContext);
     expect(result.allowed).toBe(false);
