@@ -117,7 +117,13 @@ function closePos(s: State, id: string, reason: string, at?: number): State {
 }
 
 function place(s: State, req: OrderRequest, source: string): State {
-  let next = log(s, "order_request", `${source}: ${req.side.toUpperCase()} ${req.qty.toFixed(6)} ${req.symbol} @ ${req.price.toFixed(4)} x${req.leverage}`, req);
+  const safeSymbol = typeof req?.symbol === "string" && req.symbol.trim() ? req.symbol : "INVALID";
+  const safeSide: Side = req?.side === "long" || req?.side === "short" ? req.side : "long";
+  const safeQty = Number.isFinite(req?.qty) ? req.qty : 0;
+  const safePrice = Number.isFinite(req?.price) ? req.price : 0;
+  const safeLeverage = Number.isFinite(req?.leverage) ? req.leverage : 0;
+  const summary = `${source}: ${req?.side === "long" || req?.side === "short" ? req.side.toUpperCase() : "INVALID"} ${safeQty.toFixed(6)} ${safeSymbol} @ ${safePrice.toFixed(4)} x${safeLeverage}`;
+  let next = log(s, "order_request", summary, req);
   const check = checkOrder(req, next.risk, {
     mode: next.mode,
     liveConfigured: next.liveConfigured,
@@ -131,7 +137,7 @@ function place(s: State, req: OrderRequest, source: string): State {
   if (!check.allowed) {
     next = log(next, "risk", `Rejected by risk engine: ${check.violations.join("; ")}`, check);
     next = alert(next, "warn", `Order rejected: ${check.violations[0]}`);
-    return { ...next, orders: [{ id, t: next.now, symbol: req.symbol, side: req.side, qty: req.qty, price: req.price, status: "rejected" as const, note: check.violations.join("; ") }, ...next.orders].slice(0, 200) };
+    return { ...next, orders: [{ id, t: next.now, symbol: safeSymbol, side: safeSide, qty: safeQty, price: safePrice, status: "rejected" as const, note: check.violations.join("; ") }, ...next.orders].slice(0, 200) };
   }
   const pos: Position = { id, symbol: req.symbol, side: req.side, qty: req.qty, entry: req.price, leverage: req.leverage, stopLoss: req.stopLoss, takeProfit: req.takeProfit, openedAt: next.now };
   next = { ...next, positions: [...next.positions, pos], lastTradeAt: next.now, orders: [{ id, t: next.now, symbol: req.symbol, side: req.side, qty: req.qty, price: req.price, status: "filled" as const, note: "Paper fill" }, ...next.orders].slice(0, 200) };
