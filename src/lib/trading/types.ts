@@ -119,6 +119,7 @@ export type Trade = {
   exit: number;
   pnl: number;
   fees: number;
+  fundingPaid?: number;
   openedAt: number;
   closedAt: number;
   reason: string;
