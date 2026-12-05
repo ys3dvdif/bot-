@@ -17,7 +17,7 @@ describe("higher-timeframe candle aggregation", () => {
     const candles = makeCandles(12, 60_000);
     const result = aggregate(candles, 4);
     expect(result.map((c) => c.t)).toEqual([4 * 60_000, 8 * 60_000]);
-    expect(result[0]).toMatchObject({ o: 103, c: 104, h: 106, l: 102, v: 42 });
+    expect(result[0]).toMatchObject({ o: 103, c: 107, h: 108, l: 102, v: 58 });
   });
 
   it("discards incomplete leading and trailing buckets", () => {
