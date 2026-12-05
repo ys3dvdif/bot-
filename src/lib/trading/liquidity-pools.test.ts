@@ -7,8 +7,8 @@ function make(rows:number[][]):Candle[]{return rows.map(([o,h,l,c],i)=>({t:i*60_
 describe("confirmed equal-high/low liquidity pools",()=>{
   it("clusters repeated confirmed highs and identifies a later sweep",()=>{
     const data=make([
-      [9,10,8,9],[9,12,8,11],[9,10,8,9],[9,12.005,8,11],
-      [9,10,8,9],[9,10,8,9],[9,13,8,12],[12,12.5,11,12],
+      [9,10,8,9],[9,11,8,10],[9,12,8,11],[9,10,8,9],[9,10,8,9],
+      [9,12.005,8,11],[9,10,8,9],[9,10,8,9],[9,13,8,12],[12,12.5,11,12],
     ]);
     const result=analyzeLiquidityPools(data,0.001);
     expect(result.buySide[0]?.touches).toBe(2);
