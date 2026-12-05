@@ -19,6 +19,7 @@ function run(id = "run-1") {
     id, createdAt: 10_000, dataLabel: "market.csv",
     candles: Array.from({ length: 100 }, (_, i) => ({ t: i * 60_000 })),
     baselineProfileId: "baseline-v1", evaluations: [evaluation("candidate-v2")],
+    policy: { initialCapital: 10_000, positionPct: 10, leverage: 1, feePct: 0.04, slippagePct: 0.02, maintenanceMarginPct: 0.5, liquidationFeePct: 0.5, folds: 3, testFraction: 0.3, minimumTradesPerFold: 3, minimumReturnImprovementPct: 0.1, maximumDrawdownPct: 15 },
   });
 }
 
@@ -26,6 +27,8 @@ describe("historical evaluation run archive", () => {
   it("stores only compact fold metrics and round-trips validated summaries", () => {
     const item = run();
     expect(item.candleCount).toBe(100);
+    expect(item.policy.folds).toBe(3);
+    expect(item.policy.feePct).toBe(0.04);
     expect(item.sourceNote).toContain("not independently verified");
     expect("candles" in item).toBe(false);
     expect("trades" in item.outcomes[0]!).toBe(false);
@@ -39,6 +42,7 @@ describe("historical evaluation run archive", () => {
     const item = run();
     expect(parseEvaluationHistory(JSON.stringify([{ ...item, candleCount: -1 }]))).toEqual([]);
     expect(parseEvaluationHistory(JSON.stringify([{ ...item, outcomes: [{ ...item.outcomes[0], worstDrawdownPct: null }] }]))).toEqual([]);
+    expect(parseEvaluationHistory(JSON.stringify([{ ...item, policy: { ...item.policy, leverage: Number.POSITIVE_INFINITY } }]))).toEqual([]);
     expect(() => serializeEvaluationHistory([ { ...item, candleCount: Number.NaN } ])).toThrow();
   });
 
@@ -52,7 +56,14 @@ describe("historical evaluation run archive", () => {
     expect(history[0]!.id).toBe("item-" + (MAX_EVALUATION_RUNS + 4));
   });
 
-  it("rejects invalid input metadata and empty candle windows", () => {
-    expect(() => summarizeEvaluationRun({ id: "", createdAt: 1, dataLabel: "x", candles: [], baselineProfileId: "b", evaluations: [evaluation("c")] })).toThrow();
+  it("rejects invalid metadata, empty windows and unordered candles", () => {
+    const valid = {
+      id: "run", createdAt: 1, dataLabel: "x",
+      candles: Array.from({ length: 100 }, (_, i) => ({ t: i * 60_000 })),
+      baselineProfileId: "b", evaluations: [evaluation("c")],
+      policy: { initialCapital: 10_000, positionPct: 10, leverage: 1, feePct: 0.04, slippagePct: 0.02, maintenanceMarginPct: 0.5, liquidationFeePct: 0.5, folds: 3, testFraction: 0.3, minimumTradesPerFold: 3, minimumReturnImprovementPct: 0.1, maximumDrawdownPct: 15 },
+    };
+    expect(() => summarizeEvaluationRun({ ...valid, id: "", candles: [] })).toThrow();
+    expect(() => summarizeEvaluationRun({ ...valid, candles: valid.candles.map((c, i) => i === 50 ? { t: 0 } : c) })).toThrow();
   });
 });
