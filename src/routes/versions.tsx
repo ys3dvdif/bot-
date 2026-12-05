@@ -7,6 +7,10 @@ import { useTrading } from "@/lib/trading/store";
 import { parseHistoricalCandlesCsv } from "@/lib/trading/historical-csv";
 import { evaluateStrategyCandidate } from "@/lib/trading/walk-forward";
 import type { Candle } from "@/lib/trading/types";
+import {
+  appendEvaluationRun, EVALUATION_HISTORY_KEY, parseEvaluationHistory,
+  serializeEvaluationHistory, summarizeEvaluationRun, type HistoricalEvaluationRun,
+} from "@/lib/trading/evaluation-history";
 
 export const Route = createFileRoute("/versions")({
   head: () => ({ meta: [
@@ -23,7 +27,17 @@ function Page() {
   const [dataError, setDataError] = useState("");
   const [evaluating, setEvaluating] = useState(false);
   const [evaluationMessage, setEvaluationMessage] = useState("");
+  const [evaluationHistory, setEvaluationHistory] = useState<HistoricalEvaluationRun[]>(() =>
+    typeof window === "undefined" ? [] : parseEvaluationHistory(window.localStorage.getItem(EVALUATION_HISTORY_KEY))
+  );
   const registry = state.strategyRegistry;
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(EVALUATION_HISTORY_KEY, serializeEvaluationHistory(evaluationHistory));
+    } catch {
+      setDataError("Could not save evaluation history in this browser. Free browser storage space and try again.");
+    }
+  }, [evaluationHistory]);
   const active = registry.profiles.find((profile) => profile.id === registry.activeProfileId);
   const trial = registry.trialProfileId
     ? registry.profiles.find((profile) => profile.id === registry.trialProfileId)
@@ -55,14 +69,25 @@ function Page() {
     setDataError("");
     let passed = 0;
     let rejected = 0;
+    const completedEvaluations = [];
     try {
       const config = { initialCapital: 10_000, positionPct: 10, leverage: 1, feePct: 0.04, slippagePct: 0.02, maintenanceMarginPct: 0.5, liquidationFeePct: 0.5 };
       for (const profile of pending) {
         const evaluation = evaluateStrategyCandidate(historicalCandles, baseline.params, { id: profile.id, params: profile.params }, config,
           { folds: 3, testFraction: 0.3, minimumTradesPerFold: 3, minimumReturnImprovementPct: 0.1, maximumDrawdownPct: 15 });
         recordStrategyEvaluation(profile.id, evaluation);
+        completedEvaluations.push(evaluation);
         if (evaluation.promoted && evaluation.eligible) passed++; else rejected++;
       }
+      const run = summarizeEvaluationRun({
+        id: "evaluation-" + Date.now(),
+        createdAt: Date.now(),
+        dataLabel,
+        candles: historicalCandles,
+        baselineProfileId: baseline.id,
+        evaluations: completedEvaluations,
+      });
+      setEvaluationHistory((current) => appendEvaluationRun(current, run));
       setEvaluationMessage("Evaluation finished: " + pending.length + " candidates checked; " + passed + " passed and " + rejected + " rejected. Review each result before approving a paper trial.");
     } catch (error) {
       setDataError(error instanceof Error ? error.message : "Historical evaluation failed.");
@@ -121,6 +146,31 @@ function Page() {
             <span className="text-xs text-muted-foreground">3 chronological folds · minimum 3 trades per fold · 15% maximum drawdown</span>
           </div>
         </div>
+      </Panel>
+      <Panel title="Saved evaluation history">
+        <p className="mb-3 text-xs text-muted-foreground">Up to 30 recent runs are saved in this browser. Only dataset metadata and fold-level metrics are retained; raw candles and individual trades are not stored. File names do not verify data provenance.</p>
+        {evaluationHistory.length ? (
+          <div className="space-y-3">
+            {evaluationHistory.map((run) => (
+              <div key={run.id} className="rounded-lg border border-border p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-semibold">{run.dataLabel}</p>
+                  <span className="text-xs text-muted-foreground">{new Date(run.createdAt).toLocaleString()}</span>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">{run.candleCount.toLocaleString()} candles · {new Date(run.firstCandleAt).toLocaleDateString()} – {new Date(run.lastCandleAt).toLocaleDateString()} · Baseline {run.baselineProfileId}</p>
+                <div className="mt-2 space-y-1">
+                  {run.outcomes.map((outcome) => (
+                    <div key={outcome.candidateId} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span>{outcome.candidateId} · {outcome.promoted ? "Passed" : "Rejected"}</span>
+                      <span className="text-muted-foreground">Median return Δ {outcome.medianReturnImprovementPct.toFixed(2)}% · Max DD {outcome.worstDrawdownPct.toFixed(2)}%</span>
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-2 text-xs text-muted-foreground">{run.sourceNote}</p>
+              </div>
+            ))}
+          </div>
+        ) : <p className="text-sm text-muted-foreground">No historical evaluation runs saved yet.</p>}
       </Panel>
       <Panel title="Paper trial monitor">
         {trial ? (
