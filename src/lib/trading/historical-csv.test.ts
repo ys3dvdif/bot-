@@ -26,7 +26,7 @@ describe("historical OHLCV CSV parser", () => {
     expect(() => parseHistoricalCandlesCsv("time,open,close\n1,2,3")).toThrow(/100 data candles/);
     const invalid = csv().replace("1700000000,100,102,99,101,25", "1700000000,100,98,99,101,25");
     expect(() => parseHistoricalCandlesCsv(invalid)).toThrow(/Invalid OHLCV/);
-    const unordered = csv().replace("1700000036000,100,102,99,101,25", "1700000000,100,102,99,101,25");
+    const unordered = csv().replace("1700003600,100,102,99,101,25", "1700000000,100,102,99,101,25");
     expect(() => parseHistoricalCandlesCsv(unordered)).toThrow(/strictly increasing/);
   });
 });
