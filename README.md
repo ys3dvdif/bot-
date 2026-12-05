@@ -71,6 +71,16 @@ Record the actual results in the commit or pull request. Do not report a check a
 
 No coding environment owns the only copy of the project. If one service runs out of credits or becomes unavailable, continue from this repository in another environment.
 
+## Exchange integration priority: TheTrueTrade first
+
+TheTrueTrade is the target execution venue and primary exchange integration. Its documented CoinGecko-compatible public market-data endpoints are preferred, with the separately documented CoinMarketCap-compatible TheTrueTrade endpoints used only as a same-exchange fallback if the primary public feed is unavailable. Both paths remain read-only.
+
+The currently published TheTrueTrade API guide documents public contract summaries and order-book depth only. TheTrueTrade product guides describe leverage selection, isolated/cross margin, positions, and mark-price-based liquidation in its trading interface, but those product features do not by themselves establish public API routes or authentication/signature contracts. Do not invent endpoints, reuse Binance margin tiers for TheTrueTrade, or claim account connectivity until TheTrueTrade publishes or supplies the relevant API specification.
+
+Next TheTrueTrade integration work must prioritize obtaining and validating its official authenticated API contract for: account balances, contract specifications and per-contract maximum leverage, maintenance-margin tiers/cumulative deductions, mark price and historical candles, positions, order placement/amend/cancel, and TP/SL. Each capability must have documented request/response schemas, authentication rules, rate limits, and test fixtures before implementation. Keep order and account actions disabled until the API contract and separate user approval are in place.
+
+Binance is a secondary research-data provider for historical backtests only. Binance account-specific leverage brackets are Binance-only and must never be represented as TheTrueTrade margin rules or used to authorize a TheTrueTrade order.
+
 ## Market-data source boundaries
 
 - TheTrueTrade public integration currently supplies contract summaries and order-book snapshots.
@@ -81,7 +91,7 @@ No coding environment owns the only copy of the project. If one service runs out
 
 ### Preferred perpetual quote source
 
-The read-only quote resolver prefers a valid TheTrueTrade perpetual contract price and falls back to Binance USD-M Futures when the contract is missing or TheTrueTrade is unavailable. It returns the selected source and fallback reason. Quotes from different exchanges are never blended. This quote resolver is exposed as a server function; the existing paper dashboard remains explicitly simulated until a separately validated live-data integration is approved.
+The read-only quote resolver prefers a valid TheTrueTrade perpetual contract price and falls back to Binance USD-M Futures only when the TheTrueTrade contract is missing or unavailable. The TheTrueTrade market and order-book adapters also fail over between its two documented public compatibility feeds (CoinGecko first, CoinMarketCap second). It returns the selected quote source and fallback reason. Quotes from different exchanges are never blended. This quote resolver is exposed as a server function; the existing paper dashboard remains explicitly simulated until a separately validated live-data integration is approved.
 
 Backtests use historical Binance USD-M Futures OHLCV candles, not synthetic paper candles. TheTrueTrade public endpoints currently provide contract summaries and order-book snapshots; they are not treated as a historical candle source.
 
