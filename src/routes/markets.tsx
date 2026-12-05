@@ -66,7 +66,7 @@ function MarketsPage() {
             <table className="w-full min-w-[1040px] text-sm">
               <thead className="text-left text-xs text-muted-foreground">
                 <tr className="border-b border-border">
-                  <th className="py-3 pr-4">Contract</th><th className="py-3 pr-4 text-right">Last price</th>
+                  <th className="py-3 pr-4">Contract</th><th className="py-3 pr-4 text-right">Last traded</th>
                   <th className="py-3 pr-4 text-right">Bid</th><th className="py-3 pr-4 text-right">Ask</th>
                   <th className="py-3 pr-4 text-right">24h high</th><th className="py-3 pr-4 text-right">24h low</th>
                   <th className="py-3 pr-4 text-right">Index</th><th className="py-3 pr-4 text-right">Open interest USD</th>
@@ -96,7 +96,7 @@ function MarketsPage() {
         )}
         {marketsQuery.data?.ok && (
           <p className="mt-3 text-xs text-muted-foreground">
-            Source: TheTrueTrade public contracts feed · Updated {new Date(marketsQuery.data.fetchedAt).toLocaleTimeString()}
+            Source: TheTrueTrade public contracts feed · Fetched at {new Date(marketsQuery.data.fetchedAt).toLocaleTimeString()}
           </p>
         )}
       </Panel>
@@ -126,7 +126,7 @@ function MarketsPage() {
 
       <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/20 p-3 text-xs text-muted-foreground">
         <Activity className="mt-0.5 h-4 w-4 shrink-0" />
-        This page only reads public contract summaries and order-book snapshots. It cannot place, cancel, or modify orders. The feed does not provide OHLCV candles, so the strategy and backtest still use their separately labelled paper data until a documented candle source is integrated.
+        This page only reads public contract summaries and order-book snapshots. It cannot place, cancel, or modify orders. The documented feed provides contract summaries and order-book snapshots, not OHLCV candles or an explicit mark-price stream. Last traded and index prices are displayed separately and must not be treated as mark price. Strategy and backtest still use separately labelled synthetic paper data until a verified candle source is integrated.
       </div>
       <RiskNotice />
     </div>
