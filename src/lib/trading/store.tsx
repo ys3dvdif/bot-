@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { generateCandles, nextCandle, rng, SYMBOLS } from "./market";
 import { checkOrder, defaultStops } from "./risk";
+import { calculatePositionSize } from "./sizing";
 import { evaluate } from "./strategy";
 import {
   DEFAULT_RISK,
@@ -134,8 +135,21 @@ function place(s: State, req: OrderRequest, source: string): State {
   return log(next, "order_response", `Paper fill ${id}`, { id, status: "filled", average: req.price });
 }
 
-function sizeFor(s: State, price: number) {
-  return ((equityOf(s) * s.risk.maxPositionPct) / 100 / price) * 0.98;
+const MAX_RISK_PER_TRADE_PCT = 1;
+
+function sizeFor(s: State, price: number, side: Side, stopPrice: number | null) {
+  if (stopPrice == null) return 0;
+  const result = calculatePositionSize({
+    equity: equityOf(s),
+    entryPrice: price,
+    stopPrice,
+    side,
+    riskPct: MAX_RISK_PER_TRADE_PCT,
+    maxPositionPct: s.risk.maxPositionPct,
+    leverage: 1,
+    maxLeverage: s.risk.maxLeverage,
+  });
+  return result.allowed ? result.quantity : 0;
 }
 
 type Ctx = {
@@ -232,7 +246,7 @@ export function TradingProvider({ children }: { children: ReactNode }) {
                 s = alert(s, "info", `New ${sig.side} setup on ${s.botSymbol} awaiting confirmation`);
               } else {
                 s = log(s, "decision", "Auto-execute (confirmation disabled) — sending to risk engine");
-                s = place(s, { symbol: s.botSymbol, side: sig.side, qty: sizeFor(s, sig.price), price: sig.price, leverage: 1, stopLoss: sig.stop, takeProfit: sig.takeProfit, confirmed: true }, "Bot");
+                s = place(s, { symbol: s.botSymbol, side: sig.side, qty: sizeFor(s, sig.price, sig.side, sig.stop), price: sig.price, leverage: 1, stopLoss: sig.stop, takeProfit: sig.takeProfit, confirmed: true }, "Bot");
               }
             } else s = log(s, "decision", "No trade: score below threshold or not confirmed");
           }
@@ -273,7 +287,7 @@ export function TradingProvider({ children }: { children: ReactNode }) {
         if (!pr || pr.signal.side === "none") return s;
         const price = lastPrice(s, pr.symbol);
         const n = { ...s, proposals: s.proposals.filter((p) => p.id !== id) };
-        return place(n, { symbol: pr.symbol, side: pr.signal.side, qty: sizeFor(n, price), price, leverage: 1, stopLoss: pr.signal.stop, takeProfit: pr.signal.takeProfit, confirmed: true }, "Confirmed signal");
+        return place(n, { symbol: pr.symbol, side: pr.signal.side, qty: sizeFor(n, price, pr.signal.side, pr.signal.stop), price, leverage: 1, stopLoss: pr.signal.stop, takeProfit: pr.signal.takeProfit, confirmed: true }, "Confirmed signal");
       }),
     [],
   );
