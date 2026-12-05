@@ -28,6 +28,7 @@ const numericFields: { key: keyof Pick<RiskSettings, "stopLossPct" | "takeProfit
   { key: "stopLossPct", label: "Stop-loss (%)", step: "0.1", min: 0.1, max: 99.9 },
   { key: "takeProfitPct", label: "Take-profit (%)", step: "0.1", min: 0.1, max: 99.9 },
   { key: "maxPositionPct", label: "Maximum position value (% equity)", step: "0.5", min: 0.1, max: 100 },
+  { key: "maxRiskPerTradePct", label: "Maximum planned loss per trade (% equity)", step: "0.1", min: 0.1, max: 100 },
   { key: "maxDailyLossPct", label: "Maximum daily loss (%)", step: "0.1", min: 0.1, max: 100 },
   { key: "maxLeverage", label: "Maximum leverage (x)", step: "1", min: 1 },
   { key: "cooldownMinutes", label: "Cooldown (minutes)", step: "1", min: 0 },
@@ -86,7 +87,7 @@ function Page() {
             <Checkbox checked={draft.requireConfirmation} onCheckedChange={(checked) => setDraft((current) => ({ ...current, requireConfirmation: checked === true }))} />
             Require manual confirmation before every bot signal is placed
           </label>
-          <p className="text-xs text-muted-foreground">If disabled, the bot may automatically place simulated paper orders after the risk engine approves them.</p>
+          <p className="text-xs text-muted-foreground">If disabled, the bot may automatically place simulated paper orders after the risk engine approves them. Every manual and automatic order is also checked against the maximum planned loss at its stop.</p>
         </div>
         {error && <p role="alert" className="mt-3 text-sm text-loss">{error}</p>}
         <div className="mt-4 flex flex-wrap items-center gap-2">
