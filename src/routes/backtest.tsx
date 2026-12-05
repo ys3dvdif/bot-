@@ -244,7 +244,7 @@ function Page() {
         <>
           <Panel title={`Results · ${symbol} · ${timeframe}`}>
             <div className="mb-3 rounded-lg border border-border bg-muted/20 p-3 text-xs text-muted-foreground">
-              Derivatives data: {result.derivativesDataSource}. Mark candles: {result.markPriceCandleCount.toLocaleString()} · Historical funding settlements: {result.fundingEventCount.toLocaleString()}.
+              Derivatives data: {result.derivativesDataSource}. Mark candles: {result.markPriceCandleCount.toLocaleString()} · Historical funding settlements: {result.fundingEventCount.toLocaleString()}. Margin model: {result.marginBracketSource}. {result.marginBracketFetchedAt ? `Bracket snapshot: ${new Date(result.marginBracketFetchedAt).toLocaleString()}.` : "No Binance account bracket credentials configured; using the manual flat-margin assumption."}
             </div>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <Metric label="Final equity" value={money(result.finalEquity)} />
@@ -265,7 +265,7 @@ function Page() {
               <span>Position cap: {positionPct}%</span>
               <span>Leverage: {leverage}x</span>
               <span>Historical funding settlements: {result.fundingEventCount.toLocaleString()}</span>
-              <span>Maintenance: {maintenanceMarginPct}% (assumed)</span>
+              <span>Maintenance: {result.marginModel === "account-brackets-current" ? "current account tiers (applied retrospectively)" : `${maintenanceMarginPct}% (assumed)`}</span>
               <span>Liquidation fee: {liquidationFeePct}% (assumed)</span>
             </div>
           </Panel>
