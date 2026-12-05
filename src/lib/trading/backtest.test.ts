@@ -216,3 +216,35 @@ describe("backtest validation and risk-based sizing", () => {
     expect(Math.abs(result.trades[0]!.entry - 95) * result.trades[0]!.qty).toBeLessThanOrEqual(100);
   });
 });
+
+
+describe("backtest performance accounting", () => {
+  it("reports gross and net P&L, fees, expectancy and holding duration consistently", () => {
+    mockedEvaluate.mockReturnValueOnce(longSignal).mockReturnValue(noSignal);
+    const result = runBacktest(candles, DEFAULT_STRATEGY, {
+      initialCapital: 10_000, positionPct: 10, leverage: 1,
+      feePct: 0.04, slippagePct: 0.1,
+    });
+    const trade = result.trades[0]!;
+    expect(result.performance.netPnl).toBeCloseTo(trade.pnl, 8);
+    expect(result.performance.feesPaid).toBeCloseTo(trade.fees, 8);
+    expect(result.performance.grossPnl).toBeCloseTo(trade.pnl + trade.fees + (trade.fundingPaid ?? 0), 8);
+    expect(result.performance.expectancy).toBeCloseTo(trade.pnl, 8);
+    expect(result.performance.bestTrade).toBe(trade.pnl);
+    expect(result.performance.worstTrade).toBe(trade.pnl);
+    expect(result.performance.averageHoldingMs).toBe(trade.closedAt - trade.openedAt);
+  });
+
+  it("returns zeroed performance metrics when there are no trades", () => {
+    mockedEvaluate.mockReturnValue(noSignal);
+    const result = runBacktest(candles, DEFAULT_STRATEGY, {
+      initialCapital: 10_000, positionPct: 10, leverage: 1,
+      feePct: 0, slippagePct: 0,
+    });
+    expect(result.performance).toEqual({
+      grossPnl: 0, netPnl: 0, feesPaid: 0, averageWin: 0,
+      averageLoss: 0, expectancy: 0, bestTrade: 0, worstTrade: 0,
+      averageHoldingMs: 0,
+    });
+  });
+});
