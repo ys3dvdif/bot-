@@ -33,7 +33,7 @@ export function checkOrder(o: OrderRequest, s: RiskSettings, ctx: RiskContext): 
   else if (s.killSwitch) add("Emergency kill switch is active");
 
   if (ctx.mode !== "paper" && ctx.mode !== "live") add("Trading mode is invalid");
-  if (ctx.mode === "live" && ctx.liveConfigured !== true) add("Live trading is not configured");
+  if (ctx.mode === "live") add("Live order execution is not implemented; paper mode only");
   if (typeof ctx.liveConfigured !== "boolean") add("Live trading configuration status is invalid");
   if (typeof s.requireConfirmation !== "boolean") add("Order confirmation setting is invalid");
   else if (s.requireConfirmation && o.confirmed !== true) add("Order requires explicit confirmation");
