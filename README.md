@@ -70,3 +70,10 @@ Record the actual results in the commit or pull request. Do not report a check a
 6. Leave a short handoff note: what changed, files touched, checks run, known blockers, and the next task.
 
 No coding environment owns the only copy of the project. If one service runs out of credits or becomes unavailable, continue from this repository in another environment.
+
+## Market-data source boundaries
+
+- TheTrueTrade public integration currently supplies contract summaries and order-book snapshots.
+- Historical OHLCV research candles are provided separately by Binance USD-M Futures via its public `/fapi/v1/klines` endpoint. They are explicitly labeled as Binance data and must not be represented as TheTrueTrade candles.
+- Binance candle retrieval is read-only, validates OHLCV structure and timestamp order, and caps each request window at 3,000 candles. It does not place orders or require exchange credentials.
+- Synthetic paper candles remain a separate simulation source. A backtest must always disclose which source produced its candles.
