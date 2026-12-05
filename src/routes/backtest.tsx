@@ -242,6 +242,50 @@ function Page() {
             </div>
           </Panel>
 
+          <Panel title="Out-of-sample holdout · 70/30">
+            <p className="mb-3 text-xs text-muted-foreground">
+              The first 70% of candles are indicator/training history only. New positions are blocked until the final 30% begins; no random shuffling is used.
+            </p>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <Metric label="OOS return" value={pct(result.outOfSample.result.totalReturnPct)} positive={result.outOfSample.result.totalReturnPct >= 0} />
+              <Metric label="OOS max drawdown" value={`${result.outOfSample.result.maxDrawdownPct.toFixed(2)}%`} positive={false} />
+              <Metric label="OOS win rate" value={`${result.outOfSample.result.winRatePct.toFixed(1)}%`} />
+              <Metric label="OOS trades" value={String(result.outOfSample.result.trades.length)} />
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">
+              Split: {result.outOfSample.trainingCandles.toLocaleString()} history candles / {result.outOfSample.testCandles.toLocaleString()} unseen test candles · Boundary: {new Date(result.outOfSample.splitAt).toLocaleString()}
+            </p>
+          </Panel>
+
+          <Panel title="Walk-forward validation · rolling windows">
+            <p className="mb-3 text-xs text-muted-foreground">
+              Fixed strategy parameters are tested on successive unseen windows. This is not parameter optimization or model training.
+            </p>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <Metric label="Completed folds" value={String(result.walkForward.folds.length)} />
+              <Metric label="Average fold return" value={pct(result.walkForward.averageReturnPct)} positive={result.walkForward.averageReturnPct >= 0} />
+              <Metric label="Average max drawdown" value={`${result.walkForward.averageMaxDrawdownPct.toFixed(2)}%`} positive={false} />
+              <Metric label="Profitable folds" value={`${result.walkForward.profitableFolds}/${result.walkForward.folds.length}`} />
+            </div>
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full min-w-[520px] text-sm">
+                <thead><tr className="border-b border-border text-left text-xs text-muted-foreground">
+                  <th className="py-2 pr-3">Fold</th><th className="py-2 pr-3">Test start</th><th className="py-2 pr-3">Return</th><th className="py-2 pr-3">Max DD</th><th className="py-2">Trades</th>
+                </tr></thead>
+                <tbody>{result.walkForward.folds.map((fold) => (
+                  <tr key={fold.index} className="border-b border-border/60">
+                    <td className="py-2 pr-3">{fold.index}</td>
+                    <td className="py-2 pr-3">{new Date(fold.testStart).toLocaleDateString()}</td>
+                    <td className={`py-2 pr-3 num ${fold.result.totalReturnPct >= 0 ? "text-profit" : "text-loss"}`}>{pct(fold.result.totalReturnPct)}</td>
+                    <td className="py-2 pr-3 num">{fold.result.maxDrawdownPct.toFixed(2)}%</td>
+                    <td className="py-2 num">{fold.result.trades.length}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">Each fold starts with the configured initial capital. Returns are not compounded across folds. The training window is 50% and each test window is 20% of the downloaded history.</p>
+          </Panel>
+
           <Panel title="Equity curve">
             {chartData.length ? (
               <div className="h-72 w-full">
