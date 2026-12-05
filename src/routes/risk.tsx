@@ -24,7 +24,7 @@ export const Route = createFileRoute("/risk")({
   component: Page,
 });
 
-const numericFields: { key: keyof Pick<RiskSettings, "stopLossPct" | "takeProfitPct" | "maxPositionPct" | "maxDailyLossPct" | "maxLeverage" | "cooldownMinutes" | "maxOpenPositions">; label: string; step: string; min: number; max?: number }[] = [
+const numericFields: { key: keyof Pick<RiskSettings, "stopLossPct" | "takeProfitPct" | "maxPositionPct" | "maxRiskPerTradePct" | "maxDailyLossPct" | "maxLeverage" | "cooldownMinutes" | "maxOpenPositions">; label: string; step: string; min: number; max?: number }[] = [
   { key: "stopLossPct", label: "Stop-loss (%)", step: "0.1", min: 0.1, max: 99.9 },
   { key: "takeProfitPct", label: "Take-profit (%)", step: "0.1", min: 0.1, max: 99.9 },
   { key: "maxPositionPct", label: "Maximum position value (% equity)", step: "0.5", min: 0.1, max: 100 },
