@@ -57,8 +57,13 @@ export function runBacktest(candles: Candle[], p: StrategyParams, cfg: BacktestC
   if (maintenanceMarginPct < 0 || maintenanceMarginPct >= 100 / cfg.leverage) throw new RangeError("Maintenance margin must be below the initial margin implied by leverage");
   if (liquidationFeePct < 0 || liquidationFeePct >= 100) throw new RangeError("Liquidation fee percentage must be between 0 and 100");
   if (cfg.markPriceCandles) {
-    if (cfg.markPriceCandles.length !== candles.length || cfg.markPriceCandles.some((c, i) => c.t !== candles[i]!.t)) {
-      throw new RangeError("Mark-price candles must align one-to-one with trade candles");
+    if (cfg.markPriceCandles.length !== candles.length || cfg.markPriceCandles.some((c, i) =>
+      c.t !== candles[i]!.t ||
+      ![c.t, c.o, c.h, c.l, c.c].every(Number.isFinite) ||
+      c.t < 0 || c.o <= 0 || c.h <= 0 || c.l <= 0 || c.c <= 0 ||
+      c.h < Math.max(c.o, c.c, c.l) || c.l > Math.min(c.o, c.c, c.h)
+    )) {
+      throw new RangeError("Mark-price candles must be valid and align one-to-one with trade candles");
     }
   }
   if (cfg.fundingEvents) {
