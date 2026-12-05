@@ -35,7 +35,8 @@ export function evaluate(candles: Candle[], p: StrategyParams): Signal {
   const m = macd(closes, p.macdFast, p.macdSlow, p.macdSignal);
   const h = m.hist[i] ?? 0;
   const hp = m.hist[i - 1] ?? 0;
-  add(h > 0 ? (h > hp ? 1 : 0.5) : h < hp ? -1 : -0.5, 1.5, `MACD histogram ${h > 0 ? "positive" : "negative"}${(h > hp) === h > 0 ? " and expanding" : ""}`);
+  const histogramExpanding = h > 0 ? h > hp : h < hp;
+  add(h > 0 ? (h > hp ? 1 : 0.5) : h < hp ? -1 : -0.5, 1.5, `MACD histogram ${h > 0 ? "positive" : "negative"}${histogramExpanding ? " and expanding" : ""}`);
 
   const bb = bollinger(closes, p.bbPeriod, p.bbStdDev);
   const up = bb.upper[i];
