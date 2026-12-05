@@ -54,6 +54,14 @@ describe("risk engine", () => {
     expect(result.violations).toContain("Maximum position percentage must be a finite number");
   });
 
+  it("includes estimated entry and stop-exit fees in the planned risk cap", () => {
+    const feeExceeding = { ...order, qty: 0.0197, price: 100, stopLoss: 95 };
+    const feeContext = { ...context, equity: 100 };
+    const result = checkOrder(feeExceeding, { ...DEFAULT_RISK, maxPositionPct: 100, maxRiskPerTradePct: 1 }, feeContext);
+    expect(result.allowed).toBe(false);
+    expect(result.violations.some((message) => message.includes("including estimated round-trip fees"))).toBe(true);
+  });
+
   it("rejects a take-profit on the wrong side of entry", () => {
     const result = checkOrder({ ...order, takeProfit: 49_500 }, DEFAULT_RISK, context);
     expect(result.allowed).toBe(false);
