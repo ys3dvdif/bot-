@@ -139,19 +139,35 @@ export function supportResistance(candles: Candle[], lookback: number) {
  * discarded so a backtest window never shifts HTF boundaries or uses a
  * still-forming higher-timeframe candle.
  */
+function greatestCommonDivisor(a: number, b: number): number {
+  let x = Math.abs(a);
+  let y = Math.abs(b);
+  while (y !== 0) {
+    const remainder = x % y;
+    x = y;
+    y = remainder;
+  }
+  return x;
+}
+
 export function aggregate(candles: Candle[], n: number): Candle[] {
   if (!Number.isInteger(n) || n < 1 || candles.length < n) return [];
-  const deltas = candles.slice(1).map((c, i) => c.t - candles[i]!.t).filter((d) => d > 0);
+  const deltas = candles.slice(1).map((c, i) => c.t - candles[i]!.t).filter((d) => Number.isSafeInteger(d) && d > 0);
   if (deltas.length === 0) return [];
-  const step = Math.min(...deltas);
-  if (!Number.isFinite(step) || step <= 0) return [];
+  // GCD recovers the base interval even when every observed gap contains
+  // multiple missing bars; taking the minimum gap would mis-size HTF buckets.
+  const step = deltas.reduce((base, delta) => greatestCommonDivisor(base, delta));
+  if (!Number.isSafeInteger(step) || step <= 0 || !Number.isSafeInteger(step * n)) return [];
+  const width = step * n;
 
   const buckets = new Map<number, Map<number, Candle>>();
   for (const candle of candles) {
-    const width = step * n;
+    if (!Number.isSafeInteger(candle.t)) continue;
     const bucketStart = Math.floor(candle.t / width) * width;
-    const index = Math.round((candle.t - bucketStart) / step);
-    if (index < 0 || index >= n || bucketStart + index * step !== candle.t) continue;
+    const offset = candle.t - bucketStart;
+    if (offset % step !== 0) continue;
+    const index = offset / step;
+    if (index < 0 || index >= n) continue;
     const bucket = buckets.get(bucketStart) ?? new Map<number, Candle>();
     bucket.set(index, candle);
     buckets.set(bucketStart, bucket);
