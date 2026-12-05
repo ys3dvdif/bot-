@@ -73,11 +73,11 @@ No coding environment owns the only copy of the project. If one service runs out
 
 ## Exchange integration priority: TheTrueTrade first
 
-TheTrueTrade is the target execution venue and primary exchange integration. Its documented CoinGecko-compatible public market-data endpoints are preferred, with the separately documented CoinMarketCap-compatible TheTrueTrade endpoints used only as a same-exchange fallback if the primary public feed is unavailable. Both paths remain read-only.
+TheTrueTrade is the sole exchange target for new integration work and the intended execution venue. New market-data, quote, contract, account, risk, and future execution development must use TheTrueTrade only. Its documented CoinGecko-compatible public market-data endpoints are preferred, with the separately documented CoinMarketCap-compatible TheTrueTrade endpoints used only as a same-exchange fallback if the primary public feed is unavailable. Both paths remain read-only. Do not add new Binance integration work or use another exchange as a live-quote fallback.
 
 The currently published TheTrueTrade API guide repository contains only the CoinGecko- and CoinMarketCap-compatible public market-data guides for contract summaries and order-book depth. TheTrueTrade's product documentation separately describes per-contract Contract Specifications and Risk Limit tables (position-value bands, maximum leverage, and maintenance-margin rates), along with isolated/cross margin, positions, and Mark-Price-based liquidation. Those UI guides establish that the information exists in the trading product, but do not establish API routes or authentication/signature contracts for retrieving it. The Markets page therefore labels leverage and maintenance-margin tiers as unavailable from the documented public API and links to the official contract guide. Do not invent endpoints, scrape undocumented private routes, reuse Binance margin tiers for TheTrueTrade, or claim account connectivity until TheTrueTrade publishes or supplies the relevant API specification.
 
-Next TheTrueTrade integration work must prioritize obtaining and validating its official authenticated API contract for: account balances, contract specifications and per-contract maximum leverage, maintenance-margin tiers/cumulative deductions, mark price and historical candles, positions, order placement/amend/cancel, and TP/SL. Each capability must have documented request/response schemas, authentication rules, rate limits, and test fixtures before implementation. Keep order and account actions disabled until the API contract and separate user approval are in place.
+All next exchange integration work must stay exclusively on TheTrueTrade and prioritize obtaining and validating its official authenticated API contract for: account balances, contract specifications and per-contract maximum leverage, maintenance-margin tiers/cumulative deductions, mark price and historical candles, positions, order placement/amend/cancel, and TP/SL. Each capability must have documented request/response schemas, authentication rules, rate limits, and test fixtures before implementation. Keep order and account actions disabled until the API contract and separate user approval are in place.
 
 Binance is a secondary research-data provider for historical backtests only. Binance account-specific leverage brackets are Binance-only and must never be represented as TheTrueTrade margin rules or used to authorize a TheTrueTrade order.
 
@@ -123,3 +123,8 @@ When both `BINANCE_API_KEY` and `BINANCE_API_SECRET` are configured as server-si
 ### Top-of-book quote selection
 
 The quote resolver compares both venues' published top-of-book: buys select the lower ask, sells select the higher bid, and exact ties select Binance as requested. If only one venue returns a valid quote, that venue is used. This is a read-only top-of-book comparison, not a depth-, fee-, or slippage-adjusted execution guarantee; it does not place orders.
+
+
+### TheTrueTrade-only quote policy
+
+The Markets page resolves buy references from the lowest ask and sell references from the highest bid in TheTrueTrade's own documented public order book. It first verifies that the perpetual contract is listed, then reads its TheTrueTrade order book; unavailable or stale TheTrueTrade data fails closed. No other exchange is queried or substituted for this quote. The value is a top-of-book reference only, not a guarantee of execution after depth, fees, and slippage.
