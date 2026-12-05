@@ -13,6 +13,8 @@ export type BacktestConfig = {
   fundingRatePct?: number; // assumed funding rate per 8-hour settlement, positive means longs pay
   maintenanceMarginPct?: number; // simplified maintenance margin assumption, not exchange tier data
   liquidationFeePct?: number; // extra liquidation fee per side; defaults to trading fee
+  fundingEvents?: { fundingTime: number; fundingRate: number; markPrice: number }[];
+  markPriceCandles?: Candle[]; // aligned historical mark OHLC for liquidation triggers
 };
 
 export type BacktestResult = {
@@ -54,6 +56,19 @@ export function runBacktest(candles: Candle[], p: StrategyParams, cfg: BacktestC
   if (Math.abs(fundingRatePct) > 5) throw new RangeError("Funding rate per 8 hours must be between -5% and 5%");
   if (maintenanceMarginPct < 0 || maintenanceMarginPct >= 100 / cfg.leverage) throw new RangeError("Maintenance margin must be below the initial margin implied by leverage");
   if (liquidationFeePct < 0 || liquidationFeePct >= 100) throw new RangeError("Liquidation fee percentage must be between 0 and 100");
+  if (cfg.markPriceCandles) {
+    if (cfg.markPriceCandles.length !== candles.length || cfg.markPriceCandles.some((c, i) => c.t !== candles[i]!.t)) {
+      throw new RangeError("Mark-price candles must align one-to-one with trade candles");
+    }
+  }
+  if (cfg.fundingEvents) {
+    for (let i = 0; i < cfg.fundingEvents.length; i++) {
+      const event = cfg.fundingEvents[i]!;
+      if (![event.fundingTime, event.fundingRate, event.markPrice].every(Number.isFinite) || event.fundingTime < 0 || event.markPrice <= 0 || (i > 0 && event.fundingTime <= cfg.fundingEvents[i - 1]!.fundingTime)) {
+        throw new RangeError("Funding events must be valid and strictly ordered");
+      }
+    }
+  }
   for (let i = 0; i < candles.length; i++) {
     const candle = candles[i]!;
     if (![candle.t, candle.o, candle.h, candle.l, candle.c, candle.v].every(Number.isFinite)) {
@@ -76,26 +91,41 @@ export function runBacktest(candles: Candle[], p: StrategyParams, cfg: BacktestC
   let pos: { side: Side; qty: number; entry: number; stop: number; tp: number; openedAt: number; fees: number; fundingPaid: number; nextFundingAt: number; liquidationPrice: number } | null = null;
   let totalFundingPaid = 0;
   let liquidationCount = 0;
+  let fundingIndex = 0;
   const slip = cfg.slippagePct / 100;
   const fee = cfg.feePct / 100;
 
   for (let i = warmup; i < candles.length; i++) {
     const c = candles[i]!;
     if (pos) {
-      // Funding is charged at UTC 00:00, 08:00 and 16:00 boundaries while a position is open.
-      while (pos && pos.nextFundingAt <= c.t) {
-        if (pos.nextFundingAt > pos.openedAt) {
-          const funding = pos.entry * pos.qty * (fundingRatePct / 100) * (pos.side === "long" ? 1 : -1);
-          equity -= funding;
-          pos.fundingPaid += funding;
-          totalFundingPaid += funding;
+      // Prefer actual historical funding settlements and their associated mark prices.
+      if (cfg.fundingEvents) {
+        while (fundingIndex < cfg.fundingEvents.length && cfg.fundingEvents[fundingIndex]!.fundingTime <= c.t) {
+          const event = cfg.fundingEvents[fundingIndex++]!;
+          if (event.fundingTime > pos.openedAt) {
+            const funding = event.markPrice * pos.qty * event.fundingRate * (pos.side === "long" ? 1 : -1);
+            equity -= funding;
+            pos.fundingPaid += funding;
+            totalFundingPaid += funding;
+          }
         }
-        pos.nextFundingAt += 8 * 60 * 60 * 1000;
+      } else {
+        // Explicit fallback for offline/manual simulations only.
+        while (pos && pos.nextFundingAt <= c.t) {
+          if (pos.nextFundingAt > pos.openedAt) {
+            const funding = pos.entry * pos.qty * (fundingRatePct / 100) * (pos.side === "long" ? 1 : -1);
+            equity -= funding;
+            pos.fundingPaid += funding;
+            totalFundingPaid += funding;
+          }
+          pos.nextFundingAt += 8 * 60 * 60 * 1000;
+        }
       }
-      const liquidated = pos.side === "long" ? c.l <= pos.liquidationPrice : c.h >= pos.liquidationPrice;
+      const markCandle = cfg.markPriceCandles?.[i] ?? c;
+      const liquidated = pos.side === "long" ? markCandle.l <= pos.liquidationPrice : markCandle.h >= pos.liquidationPrice;
       if (liquidated) {
-        // Candle OHLC is only a proxy for mark price. A gap through the threshold uses the worse open.
-        const raw = pos.side === "long" ? Math.min(c.o, pos.liquidationPrice) : Math.max(c.o, pos.liquidationPrice);
+        // Use mark-price OHLC when supplied. A gap through the threshold uses the worse mark open.
+        const raw = pos.side === "long" ? Math.min(markCandle.o, pos.liquidationPrice) : Math.max(markCandle.o, pos.liquidationPrice);
         const exit = pos.side === "long" ? raw * (1 - slip) : raw * (1 + slip);
         const exitFee = exit * pos.qty * fee;
         const liquidationFee = exit * pos.qty * (liquidationFeePct / 100);
