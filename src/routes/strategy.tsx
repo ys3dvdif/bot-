@@ -84,7 +84,13 @@ function Page() {
           </label>
           <label className="space-y-1.5 text-sm">
             <span className="text-muted-foreground">Primary timeframe</span>
-            <select value={timeframe} onChange={(event) => setTimeframe(event.target.value as Timeframe)} className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
+            <select value={timeframe} onChange={(event) => {
+              const next = event.target.value as Timeframe;
+              setTimeframe(next);
+              if (TIMEFRAME_MS[higherTimeframe] <= TIMEFRAME_MS[next] || TIMEFRAME_MS[higherTimeframe] % TIMEFRAME_MS[next] !== 0) {
+                setHigherTimeframe(TIMEFRAMES.find((item) => TIMEFRAME_MS[item] > TIMEFRAME_MS[next] && TIMEFRAME_MS[item] % TIMEFRAME_MS[next] === 0) ?? "1d");
+              }
+            }} className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
               {TIMEFRAMES.map((item) => <option key={item} value={item}>{item}</option>)}
             </select>
           </label>
