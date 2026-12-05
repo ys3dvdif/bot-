@@ -8,7 +8,7 @@ import { deriveAdaptiveThreshold } from "./adaptive";
 import {
   addStrategyCandidate, completePaperTrial, createStrategyRegistry, observePaperTrial,
   parseStrategyRegistry, recordCandidateEvaluation, serializeStrategyRegistry, startPaperTrial,
-  type StrategyRegistry, type TrialObservation, type TrialPolicy,
+  type StrategyRegistry, type TrialObservation, type TrialPolicy, updateActiveStrategy,
 } from "./strategy-registry";
 import type { CandidateEvaluation } from "./walk-forward";
 import {
@@ -300,7 +300,13 @@ export function TradingProvider({ children }: { children: ReactNode }) {
   const placeOrder = useCallback<Ctx["placeOrder"]>((req, confirmed) => setState((s) => place(s, { ...req, confirmed }, "Manual")), []);
   const closePosition = useCallback((id: string) => setState((s) => closePos(s, id, "Manual close")), []);
   const setRisk = useCallback((r: Partial<RiskSettings>) => setState((s) => log({ ...s, risk: { ...s.risk, ...r } }, "system", "Risk settings updated", r)), []);
-  const setStrategy = useCallback((p: Partial<StrategyParams>) => setState((s) => ({ ...s, strategy: { ...s.strategy, ...p } })), []);
+  const setStrategy = useCallback((p: Partial<StrategyParams>) => setState((s) => {
+    const strategy = { ...s.strategy, ...p };
+    try {
+      const strategyRegistry = updateActiveStrategy(s.strategyRegistry, strategy, s.now);
+      return log({ ...s, strategy, strategyRegistry }, "system", strategyRegistry.lastDecision);
+    } catch (error) { return log(s, "error", error instanceof Error ? error.message : "Strategy settings could not be saved"); }
+  }), []);
   const setBot = useCallback(
     (running: boolean, symbol?: string) =>
       setState((s) => {
