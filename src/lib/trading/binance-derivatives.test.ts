@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fetchBinanceFundingHistory, fetchBinanceMarkPriceCandles } from "./binance-derivatives";
+import { fetchBinanceFundingHistory, fetchBinanceLeverageBrackets, fetchBinanceMarkPriceCandles } from "./binance-derivatives";
 
 function response(payload: unknown, ok = true, status = 200) {
   return {
