@@ -8,7 +8,7 @@ const mockedRun = vi.mocked(backtest.runBacktest);
 const candles = Array.from({ length: 200 }, (_, i) => ({ t: i * 60_000, o: 100, h: 105, l: 95, c: 100 + i * 0.01, v: 1000 }));
 const config = { initialCapital: 10_000, positionPct: 10, leverage: 1, feePct: 0.04, slippagePct: 0.1 };
 const result = (ret: number, dd: number, expectancy: number, count = 4) => ({
-  totalReturnPct: ret, maxDrawdownPct: dd, performance: { expectancy }, trades: Array.from({ length: count }, (_, i) => ({ id: String(i) })),
+  totalReturnPct: ret, maxDrawdownPct: dd, performance: { expectancy }, trades: Array.from({ length: count }, (_, i) => ({ id: String(i), qty: 1, entry: 100, exit: 101, pnl: 1, fees: 0.1, openedAt: i, closedAt: i + 1 })),
 }) as unknown as ReturnType<typeof backtest.runBacktest>;
 
 describe("walk-forward candidate promotion", () => {
@@ -32,6 +32,18 @@ describe("walk-forward candidate promotion", () => {
     const decision = evaluateStrategyCandidate(candles, DEFAULT_STRATEGY, { id: "candidate-c", params: { ...DEFAULT_STRATEGY, minScore: 65 } }, config);
     expect(decision.promoted).toBe(false);
     expect(decision.reason).toContain("drawdown");
+  });
+
+  it("rejects non-finite backtest metrics instead of marking a candidate eligible", () => {
+    mockedRun.mockImplementation((_candles, params) =>
+      params.minScore === 60 ? result(1, 3, 2) : result(Number.NaN, 4, 3),
+    );
+    expect(() => evaluateStrategyCandidate(
+      candles,
+      DEFAULT_STRATEGY,
+      { id: "candidate-invalid-metrics", params: { ...DEFAULT_STRATEGY, minScore: 65 } },
+      config,
+    )).toThrow(/Non-finite or invalid backtest metrics/);
   });
 
   it("validates chronological candles and fold configuration", () => {
