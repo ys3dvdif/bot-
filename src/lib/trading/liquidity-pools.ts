@@ -41,8 +41,8 @@ export function analyzeLiquidityPools(candles: Candle[], tolerancePct = 0.001, l
       if (candles[j]!.h >= candles[i]!.h) isHigh = false;
       if (candles[j]!.l <= candles[i]!.l) isLow = false;
     }
-    if (isHigh && i + rightBars < candles.length - 1) highs.push({ index:i, price:candles[i]!.h, at:candles[i]!.t });
-    if (isLow && i + rightBars < candles.length - 1) lows.push({ index:i, price:candles[i]!.l, at:candles[i]!.t });
+    if (isHigh && i + rightBars < candles.length) highs.push({ index:i, price:candles[i]!.h, at:candles[i]!.t });
+    if (isLow && i + rightBars < candles.length) lows.push({ index:i, price:candles[i]!.l, at:candles[i]!.t });
   }
   const cluster = (pivots: Pivot[], side: LiquidityPool["side"]): LiquidityPool[] => {
     const groups: Pivot[][] = [];
@@ -54,7 +54,8 @@ export function analyzeLiquidityPools(candles: Candle[], tolerancePct = 0.001, l
     return groups.filter((g)=>g.length>=2).map((g)=>{
       const level = g.reduce((s,p)=>s+p.price,0)/g.length;
       const lastIndex = Math.max(...g.map((p)=>p.index));
-      const swept = candles.slice(lastIndex + 1).some((c)=> side === "buy-side" ? c.h > level : c.l < level);
+      const confirmedAt = lastIndex + rightBars;
+      const swept = candles.slice(confirmedAt + 1).some((c)=> side === "buy-side" ? c.h > level : c.l < level);
       return { side, level, touches:g.length, firstSeenAt:g[0]!.at, lastSeenAt:g[g.length-1]!.at, swept };
     }).sort((a,b)=>b.touches-a.touches || b.lastSeenAt-a.lastSeenAt).slice(0,5);
   };
