@@ -93,13 +93,21 @@ export async function fetchBinanceFundingHistory(
       if (!row || typeof row !== "object") throw new Error("Malformed funding event");
       const item = row as Record<string, unknown>;
       const fundingTime = item.fundingTime;
-      if (!Number.isSafeInteger(fundingTime) || (fundingTime as number) < cursor || (fundingTime as number) > to || (fundingTime as number) <= last) {
+      if (!Number.isSafeInteger(fundingTime) || (fundingTime as number) < cursor || (fundingTime as number) > to || (fundingTime as number) < last) {
         throw new Error("Unordered or out-of-range funding events");
       }
       const fundingRate = typeof item.fundingRate === "number" || typeof item.fundingRate === "string" ? Number(item.fundingRate) : Number.NaN;
       if (!Number.isFinite(fundingRate) || Math.abs(fundingRate) > 1) throw new Error("Binance returned an invalid funding rate");
       const markPrice = numeric(item.markPrice, "funding mark price");
-      result.push({ fundingTime: fundingTime as number, fundingRate, markPrice });
+      const previous = result[result.length - 1];
+      if (previous?.fundingTime === fundingTime) {
+        if (Math.abs(previous.markPrice - markPrice) > Math.max(1e-8, markPrice * 1e-8)) {
+          throw new Error("Funding components at the same settlement have inconsistent mark prices");
+        }
+        previous.fundingRate += fundingRate;
+      } else {
+        result.push({ fundingTime: fundingTime as number, fundingRate, markPrice });
+      }
       last = fundingTime as number;
     }
     if (payload.length < PAGE_LIMIT) break;
