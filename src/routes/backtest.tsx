@@ -42,7 +42,6 @@ type BacktestInput = {
   leverage: number;
   feePct: number;
   slippagePct: number;
-  fundingRatePct: number;
   maintenanceMarginPct: number;
   liquidationFeePct: number;
 };
@@ -72,7 +71,6 @@ function Page() {
   const [leverage, setLeverage] = useState("1");
   const [feePct, setFeePct] = useState("0.04");
   const [slippagePct, setSlippagePct] = useState("0.02");
-  const [fundingRatePct, setFundingRatePct] = useState("0.01");
   const [maintenanceMarginPct, setMaintenanceMarginPct] = useState("0.5");
   const [liquidationFeePct, setLiquidationFeePct] = useState("0.5");
   const [validationError, setValidationError] = useState("");
@@ -100,7 +98,6 @@ function Page() {
       leverage: Number(leverage),
       feePct: Number(feePct),
       slippagePct: Number(slippagePct),
-      fundingRatePct: Number(fundingRatePct),
       maintenanceMarginPct: Number(maintenanceMarginPct),
       liquidationFeePct: Number(liquidationFeePct),
     };
@@ -135,9 +132,9 @@ function Page() {
       return;
     }
 
-    if (Math.abs(numeric.fundingRatePct) > 5 || numeric.maintenanceMarginPct < 0 ||
+    if (numeric.maintenanceMarginPct < 0 ||
       numeric.maintenanceMarginPct >= 100 / numeric.leverage || numeric.liquidationFeePct < 0 || numeric.liquidationFeePct > 20) {
-      setValidationError("Funding must be -5% to +5% per 8 hours; maintenance margin must be below initial margin; liquidation fee must be 0–20%.");
+      setValidationError("Maintenance margin must be below initial margin; liquidation fee must be 0–20%.");
       return;
     }
 
@@ -210,10 +207,6 @@ function Page() {
             <Input type="number" min="0" max="2" step="0.01" value={slippagePct} onChange={(event) => setSlippagePct(event.target.value)} />
           </label>
           <label className="space-y-1.5 text-sm">
-            <span className="text-muted-foreground">Assumed funding rate per 8h (%)</span>
-            <Input type="number" min="-5" max="5" step="0.001" value={fundingRatePct} onChange={(event) => setFundingRatePct(event.target.value)} />
-          </label>
-          <label className="space-y-1.5 text-sm">
             <span className="text-muted-foreground">Maintenance margin assumption (%)</span>
             <Input type="number" min="0" max="19" step="0.1" value={maintenanceMarginPct} onChange={(event) => setMaintenanceMarginPct(event.target.value)} />
           </label>
@@ -243,13 +236,16 @@ function Page() {
 
       {mutation.isPending && (
         <Panel title="Running simulation">
-          <p className="text-sm text-muted-foreground">Fetching historical candles, validating OHLCV data, then simulating entries, stops, targets, fees and slippage. No orders are sent.</p>
+          <p className="text-sm text-muted-foreground">Fetching trade candles, mark-price candles and actual funding settlements, then simulating entries, stops, targets and costs. No orders are sent.</p>
         </Panel>
       )}
 
       {result && (
         <>
           <Panel title={`Results · ${symbol} · ${timeframe}`}>
+            <div className="mb-3 rounded-lg border border-border bg-muted/20 p-3 text-xs text-muted-foreground">
+              Derivatives data: {result.derivativesDataSource}. Mark candles: {result.markPriceCandleCount.toLocaleString()} · Historical funding settlements: {result.fundingEventCount.toLocaleString()}.
+            </div>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <Metric label="Final equity" value={money(result.finalEquity)} />
               <Metric label="Total return" value={pct(result.totalReturnPct)} positive={result.totalReturnPct >= 0} />
@@ -371,7 +367,7 @@ function Page() {
 
       <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/20 p-3 text-xs text-muted-foreground">
         {result && result.totalReturnPct >= 0 ? <TrendingUp className="mt-0.5 h-4 w-4 shrink-0" /> : <TrendingDown className="mt-0.5 h-4 w-4 shrink-0" />}
-        Backtests are sensitive to data quality, fees, slippage, funding assumptions and margin tiers. Funding is a constant user-supplied rate settled every 8 hours; liquidation uses a simplified maintenance-margin formula and candle OHLC as a proxy, not exchange mark-price or tier data. Intrabar liquidation is prioritized over stops/targets. Historical results do not predict future results. The strategy is deterministic and is not a machine-learning predictor.
+        Backtests use historical Binance USD-M funding settlements and their associated settlement mark prices, plus historical mark-price OHLC for liquidation triggers. The liquidation threshold still uses a simplified maintenance-margin formula: exchange leverage brackets, position-specific maintenance tiers, isolated/cross margin, insurance-fund execution and exact liquidation fees are not modeled. Mark-price candles are timeframe OHLC, so intrabar sequencing remains approximate; liquidation is prioritized over stops/targets when both are touched. Historical results do not predict future results. The strategy is deterministic and is not a machine-learning predictor.
       </div>
       <RiskNotice />
     </div>
