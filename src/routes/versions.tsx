@@ -201,7 +201,7 @@ function Page() {
                   {run.outcomes.map((outcome) => (
                     <div key={outcome.candidateId} className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span>{outcome.candidateId} · {outcome.promoted ? "Passed" : "Rejected"}</span>
-                      <span className="text-muted-foreground">Median return Δ {outcome.medianReturnImprovementPct.toFixed(2)}% · Regimes {outcome.regimesCovered}/{outcome.minimumDistinctRegimes} · Positive folds {outcome.positiveReturnFolds} · Weakest fold Δ {outcome.worstFoldReturnImprovementPct.toFixed(2)}% · Max DD {outcome.worstDrawdownPct.toFixed(2)}%</span>
+                      <span className="text-muted-foreground">Median return Δ {outcome.medianReturnImprovementPct.toFixed(2)}% · Regimes {outcome.regimesCovered}/{outcome.minimumDistinctRegimes} · {outcome.folds.map((fold) => "#" + fold.index + " " + fold.regime.replaceAll("_", " ")).join(", ")} · Positive folds {outcome.positiveReturnFolds} · Weakest fold Δ {outcome.worstFoldReturnImprovementPct.toFixed(2)}% · Max DD {outcome.worstDrawdownPct.toFixed(2)}%</span>
                     </div>
                   ))}
                 </div>
@@ -263,6 +263,7 @@ function Page() {
                     <span>Worst drawdown: {profile.evaluation.worstDrawdownPct.toFixed(2)}%</span>
                     <span>Trades: {profile.evaluation.folds.reduce((n, fold) => n + fold.candidate.trades.length, 0)}</span>
                     <span>Regimes covered: {profile.evaluation.regimesCovered}/{profile.evaluation.minimumDistinctRegimes}</span>
+                    <span>Fold regimes: {profile.evaluation.folds.map((fold) => fold.regime.replaceAll("_", " ")).join(", ")}</span>
                     <span>Positive folds: {profile.evaluation.positiveReturnFolds}</span>
                     <span>Weakest fold Δ: {profile.evaluation.worstFoldReturnImprovementPct.toFixed(2)}%</span>
                   </div>
