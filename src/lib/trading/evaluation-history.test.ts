@@ -61,7 +61,7 @@ describe("historical evaluation run archive", () => {
       id: "run", createdAt: 1, dataLabel: "x",
       candles: Array.from({ length: 100 }, (_, i) => ({ t: i * 60_000 })),
       baselineProfileId: "b", evaluations: [evaluation("c")],
-      policy: { initialCapital: 10_000, positionPct: 10, leverage: 1, feePct: 0.04, slippagePct: 0.02, maintenanceMarginPct: 0.5, liquidationFeePct: 0.5, folds: 3, testFraction: 0.3, minimumTradesPerFold: 3, minimumReturnImprovementPct: 0.1, maximumDrawdownPct: 15 },
+      policy: { initialCapital: 10_000, positionPct: 10, leverage: 1, feePct: 0.04, slippagePct: 0.02, maintenanceMarginPct: 0.5, liquidationFeePct: 0.5, folds: 3, testFraction: 0.3, minimumTradesPerFold: 3, minimumReturnImprovementPct: 0.1, maximumDrawdownPct: 15, minimumPositiveReturnFolds: 2, maximumFoldUnderperformancePct: 5 },
     };
     expect(() => summarizeEvaluationRun({ ...valid, id: "", candles: [] })).toThrow();
     expect(() => summarizeEvaluationRun({ ...valid, candles: valid.candles.map((c, i) => i === 50 ? { t: 0 } : c) })).toThrow();
