@@ -124,6 +124,43 @@ describe("backtest validation and risk-based sizing", () => {
     expect(trade.qty).toBeGreaterThan(0);
   });
 
+
+  it("charges signed funding at UTC eight-hour settlement boundaries", () => {
+    mockedEvaluate.mockReturnValueOnce(longSignal).mockReturnValue(noSignal);
+    const hourlyCandles = Array.from({ length: 130 }, (_, i) => ({
+      t: i * 60 * 60 * 1000, o: 100, h: 106, l: 99, c: 100, v: 1_000,
+    }));
+    const result = runBacktest(hourlyCandles, DEFAULT_STRATEGY, {
+      initialCapital: 10_000, positionPct: 10, leverage: 1,
+      feePct: 0, slippagePct: 0, fundingRatePct: 0.01,
+    });
+    expect(result.trades).toHaveLength(1);
+    expect(result.trades[0]?.fundingPaid).toBeGreaterThan(0);
+    expect(result.fundingPaid).toBeCloseTo(result.trades[0]?.fundingPaid ?? 0);
+    expect(result.finalEquity).toBeLessThan(10_000);
+  });
+
+  it("prioritizes a simplified liquidation threshold over a stop touched in the same candle", () => {
+    mockedEvaluate.mockReturnValueOnce(longSignal).mockReturnValue(noSignal);
+    const liquidationCandles = candles.map((c) => ({ ...c }));
+    liquidationCandles[105]!.l = 89;
+    const result = runBacktest(liquidationCandles, DEFAULT_STRATEGY, {
+      initialCapital: 10_000, positionPct: 100, leverage: 10,
+      feePct: 0.04, slippagePct: 0, maintenanceMarginPct: 0.5,
+      liquidationFeePct: 0.5,
+    });
+    expect(result.liquidationCount).toBe(1);
+    expect(result.trades[0]?.reason).toContain("Liquidation");
+    expect(result.trades[0]?.fees).toBeGreaterThan(0);
+  });
+
+  it("rejects impossible maintenance margin assumptions for selected leverage", () => {
+    expect(() => runBacktest(candles, DEFAULT_STRATEGY, {
+      initialCapital: 10_000, positionPct: 10, leverage: 10,
+      feePct: 0.04, slippagePct: 0, maintenanceMarginPct: 10,
+    })).toThrow("Maintenance margin");
+  });
+
   it("uses the default 1% risk budget when riskPct is omitted", () => {
     mockedEvaluate.mockReturnValueOnce(longSignal).mockReturnValue(noSignal);
     const { riskPct: _riskPct, ...withoutRiskPct } = config;
