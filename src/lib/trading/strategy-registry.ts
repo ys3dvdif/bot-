@@ -32,6 +32,18 @@ export function addStrategyCandidate(r: StrategyRegistry, id: string, params: St
   return { ...r, nextVersion: r.nextVersion + 1, profiles: [...r.profiles, profile], lastDecision: `Candidate ${id} registered` };
 }
 
+/** Manual parameter edits create a new immutable active version; they never mutate history. */
+export function updateActiveStrategy(r: StrategyRegistry, params: StrategyParams, at: number): StrategyRegistry {
+  if (r.trialProfileId) throw new Error("Manual strategy edits are blocked during a paper trial");
+  if (!validParams(params) || !validTime(at)) throw new TypeError("Strategy parameters or timestamp are invalid");
+  const active = r.profiles.find((p) => p.id === r.activeProfileId && p.status === "active");
+  if (!active) throw new Error("Current active strategy profile is invalid");
+  const id = `manual-v${r.nextVersion}`;
+  const retired = replaceProfile(r, { ...active, status: "retired" });
+  const profile: StrategyProfile = { id, version: r.nextVersion, parentId: active.id, createdAt: at, status: "active", params: { ...params }, evaluation: null };
+  return { ...retired, nextVersion: r.nextVersion + 1, activeProfileId: id, profiles: [...retired.profiles, profile], lastDecision: `Manual settings saved as immutable strategy version ${id}` };
+}
+
 export function recordCandidateEvaluation(r: StrategyRegistry, id: string, e: CandidateEvaluation): StrategyRegistry {
   const p = r.profiles.find((x) => x.id === id);
   if (!p || p.status !== "candidate") throw new Error("Only a registered candidate can be evaluated");
