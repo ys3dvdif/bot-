@@ -75,3 +75,61 @@ describe("backtest position settlement", () => {
     expect(result.finalEquity).toBe(10_000);
   });
 });
+
+
+describe("backtest validation and risk-based sizing", () => {
+  const config = {
+    initialCapital: 10_000,
+    positionPct: 10,
+    leverage: 2,
+    feePct: 0.04,
+    slippagePct: 0.1,
+    riskPct: 1,
+  };
+
+  it("rejects invalid configuration instead of producing misleading metrics", () => {
+    expect(() => runBacktest(candles, DEFAULT_STRATEGY, { ...config, initialCapital: Number.NaN })).toThrow(
+      "Backtest configuration must contain finite numbers",
+    );
+    expect(() => runBacktest(candles, DEFAULT_STRATEGY, { ...config, leverage: 0 })).toThrow(
+      "Leverage must be between 1x and 100x",
+    );
+    expect(() => runBacktest(candles, DEFAULT_STRATEGY, { ...config, feePct: -0.1 })).toThrow(
+      "Fee percentage must be between 0 and 100",
+    );
+  });
+
+  it("rejects malformed candles and non-increasing timestamps", () => {
+    const invalid = candles.map((c) => ({ ...c }));
+    invalid[5]!.h = Number.NaN;
+    expect(() => runBacktest(invalid, DEFAULT_STRATEGY, config)).toThrow(
+      "Candles must contain finite OHLCV values",
+    );
+
+    const duplicateTime = candles.map((c) => ({ ...c }));
+    duplicateTime[5]!.t = duplicateTime[4]!.t;
+    expect(() => runBacktest(duplicateTime, DEFAULT_STRATEGY, config)).toThrow(
+      "Candle timestamps must be strictly increasing",
+    );
+  });
+
+  it("sizes a backtest trade from its stop distance and account risk budget", () => {
+    mockedEvaluate.mockReturnValueOnce(longSignal).mockReturnValue(noSignal);
+    const result = runBacktest(candles, DEFAULT_STRATEGY, config);
+
+    expect(result.trades).toHaveLength(1);
+    const trade = result.trades[0]!;
+    const entryRisk = Math.abs(trade.entry - 95) * trade.qty;
+    expect(entryRisk).toBeLessThanOrEqual(100);
+    expect(trade.qty).toBeGreaterThan(0);
+  });
+
+  it("uses the default 1% risk budget when riskPct is omitted", () => {
+    mockedEvaluate.mockReturnValueOnce(longSignal).mockReturnValue(noSignal);
+    const { riskPct: _riskPct, ...withoutRiskPct } = config;
+    const result = runBacktest(candles, DEFAULT_STRATEGY, withoutRiskPct);
+
+    expect(result.trades).toHaveLength(1);
+    expect(Math.abs(result.trades[0]!.entry - 95) * result.trades[0]!.qty).toBeLessThanOrEqual(100);
+  });
+});
