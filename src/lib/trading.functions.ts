@@ -2,7 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { credentialStatus } from "./exchange.server";
 import { runBacktest } from "./trading/backtest";
-import { DEFAULT_STRATEGY, type Timeframe } from "./trading/types";
+import { DEFAULT_STRATEGY, TIMEFRAME_MS, type Timeframe } from "./trading/types";
+import { evaluate } from "./trading/strategy";
 import { fetchTheTrueTradeContracts, fetchTheTrueTradeOrderBook } from "./trading/thetruetrade";
 import { fetchBinanceUsdMFuturesCandles } from "./trading/binance-futures";
 import { fetchPreferredQuote } from "./trading/quote-source";
@@ -61,6 +62,59 @@ export const runBacktestFn = createServerFn({ method: "POST" })
       trades: r.trades.map((t) => ({ ...t, symbol: data.symbol })),
       candleCount: candles.length,
       candleSource: "Binance USD-M Futures" as const,
+    };
+  });
+
+/**
+ * Independent multi-timeframe signal from closed Binance USD-M candles.
+ * The higher-timeframe feed is fetched separately; incomplete/stale context
+ * cannot be silently replaced with locally aggregated candles.
+ */
+export const getMultiTimeframeSignal = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z.object({
+      symbol: z.string().regex(/^[A-Z0-9]{2,20}\/[A-Z0-9]{2,10}$/),
+      timeframe: z.enum(["5m", "15m", "1h", "4h", "1d"]),
+      higherTimeframe: z.enum(["5m", "15m", "1h", "4h", "1d"]),
+      from: z.number().int().nonnegative(),
+      to: z.number().int().positive(),
+      strategy: strategySchema,
+    })
+      .refine((v) => v.to > v.from, "End time must be after start time")
+      .refine(
+        (v) => TIMEFRAME_MS[v.higherTimeframe] > TIMEFRAME_MS[v.timeframe] &&
+          TIMEFRAME_MS[v.higherTimeframe] % TIMEFRAME_MS[v.timeframe] === 0,
+        "Higher timeframe must be a larger aligned interval",
+      )
+      .parse(d),
+  )
+  .handler(async ({ data }) => {
+    const baseTimeframe = data.timeframe as Timeframe;
+    const higherTimeframe = data.higherTimeframe as Timeframe;
+    const [primaryRaw, higherRaw] = await Promise.all([
+      fetchBinanceUsdMFuturesCandles(data.symbol, baseTimeframe, data.from, data.to),
+      fetchBinanceUsdMFuturesCandles(data.symbol, higherTimeframe, data.from, data.to),
+    ]);
+    const now = Date.now();
+    const primaryStep = TIMEFRAME_MS[baseTimeframe];
+    const higherStep = TIMEFRAME_MS[higherTimeframe];
+    const primary = primaryRaw.filter((candle) => candle.t + primaryStep <= now);
+    const latestPrimary = primary.at(-1);
+    const higher = latestPrimary
+      ? higherRaw.filter((candle) => candle.t + higherStep <= now && candle.t + higherStep <= latestPrimary.t + primaryStep)
+      : [];
+    const signal = evaluate(primary, { ...DEFAULT_STRATEGY, ...data.strategy }, higher);
+    return {
+      ok: true as const,
+      source: "Binance USD-M Futures",
+      fetchedAt: now,
+      symbol: data.symbol,
+      timeframe: baseTimeframe,
+      higherTimeframe,
+      primaryCandleCount: primary.length,
+      higherTimeframeCandleCount: higher.length,
+      signal,
+      noTrade: signal.side === "none",
     };
   });
 
