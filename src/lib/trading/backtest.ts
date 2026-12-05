@@ -64,6 +64,43 @@ export function runBacktest(candles: Candle[], p: StrategyParams, cfg: BacktestC
     maxDd = Math.max(maxDd, dd);
     curve.push({ t: c.t, equity: mark, drawdown: -dd });
   }
+
+  // Close any remaining position at the final candle close, including exit slippage and fees.
+  // This makes final equity and trade statistics reflect realized results, not an unclosed mark.
+  if (pos && candles.length > 0) {
+    const last = candles[candles.length - 1]!;
+    const exit = pos.side === "long" ? last.c * (1 - slip) : last.c * (1 + slip);
+    const exitFee = exit * pos.qty * fee;
+    const gross = (pos.side === "long" ? exit - pos.entry : pos.entry - exit) * pos.qty;
+    const pnl = gross - pos.fees - exitFee;
+    equity += gross - exitFee;
+    trades.push({
+      id: `bt-${trades.length + 1}`,
+      symbol: "",
+      side: pos.side,
+      qty: pos.qty,
+      entry: pos.entry,
+      exit,
+      pnl,
+      fees: pos.fees + exitFee,
+      openedAt: pos.openedAt,
+      closedAt: last.t,
+      reason: "End of test (forced close)",
+    });
+
+    const previousPeak = peak;
+    peak = Math.max(peak, equity);
+    const dd = peak > 0 ? ((peak - equity) / peak) * 100 : 0;
+    maxDd = Math.max(maxDd, dd);
+    const lastPoint = curve[curve.length - 1];
+    if (lastPoint) {
+      curve[curve.length - 1] = { ...lastPoint, equity, drawdown: -dd };
+    } else if (previousPeak > 0) {
+      curve.push({ t: last.t, equity, drawdown: -dd });
+    }
+    pos = null;
+  }
+
   const wins = trades.filter((t) => t.pnl > 0);
   const grossWin = wins.reduce((s, t) => s + t.pnl, 0);
   const grossLoss = Math.abs(trades.filter((t) => t.pnl <= 0).reduce((s, t) => s + t.pnl, 0));
