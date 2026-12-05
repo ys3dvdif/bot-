@@ -14,7 +14,7 @@ function fixture(lastClose = 15.5): Candle[] {
     [9, 12, 5, 10],
     [10, 13, 6, 11],
     [11, 14, 7, 13],
-    [14.7, 16, lastClose < 15 ? 14.2 : 15, lastClose],
+    [14.7, 16, lastClose < 15 ? 14.2 : 14.5, lastClose],
   ];
   return rows.map(([o, h, l, c], i) => ({ t: i * 60_000, o: o!, h: h!, l: l!, c: c!, v: 100 }));
 }
