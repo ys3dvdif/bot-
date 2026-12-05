@@ -26,6 +26,7 @@ function MarketsPage() {
   const fetchBook = useServerFn(getTheTrueTradeOrderBook);
   const fetchPreferredQuote = useServerFn(getPreferredMarketQuote);
   const [selected, setSelected] = useState("");
+  const [quoteSide, setQuoteSide] = useState<"buy" | "sell">("buy");
   const marketsQuery = useQuery({
     queryKey: ["thetruetrade-markets"],
     queryFn: () => fetchMarkets(),
@@ -34,8 +35,8 @@ function MarketsPage() {
   });
   const preferredSymbol = selected ? selected.replace("-PERP", "").replace(/(USDT|USDC|USD)$/, "/$1") : "";
   const preferredQuery = useQuery({
-    queryKey: ["preferred-market-quote", preferredSymbol],
-    queryFn: () => fetchPreferredQuote({ data: { symbol: preferredSymbol } }),
+    queryKey: ["preferred-market-quote", preferredSymbol, quoteSide],
+    queryFn: () => fetchPreferredQuote({ data: { symbol: preferredSymbol, side: quoteSide } }),
     enabled: Boolean(preferredSymbol),
     refetchInterval: 15_000,
     staleTime: 8_000,
@@ -138,20 +139,24 @@ function MarketsPage() {
       </Panel>
 
       {selected && (
-        <Panel title={`Preferred Quote · ${selected}`}>
+        <Panel title={`Best Top-of-Book · ${selected}`}>
+          <div className="mb-3 flex gap-2">
+            <Button size="sm" variant={quoteSide === "buy" ? "default" : "outline"} onClick={() => setQuoteSide("buy")}>Buy · Compare asks</Button>
+            <Button size="sm" variant={quoteSide === "sell" ? "default" : "outline"} onClick={() => setQuoteSide("sell")}>Sell · Compare bids</Button>
+          </div>
           {preferredQuery.isLoading ? (
             <p className="py-4 text-sm text-muted-foreground">Resolving preferred quote…</p>
           ) : preferredQuery.data?.ok === false ? (
             <p className="py-4 text-sm text-destructive">{preferredQuery.data.error}</p>
           ) : preferredQuery.data?.ok ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div><p className="text-xs text-muted-foreground">Selected price</p><p className="num text-lg font-semibold">{price(preferredQuery.data.quote.price)}</p></div>
+              <div><p className="text-xs text-muted-foreground">{quoteSide === "buy" ? "Lowest ask" : "Highest bid"}</p><p className="num text-lg font-semibold">{price(preferredQuery.data.quote.price)}</p></div>
               <div><p className="text-xs text-muted-foreground">Selected source</p><p className="text-sm font-semibold">{preferredQuery.data.quote.source}</p></div>
               <div><p className="text-xs text-muted-foreground">Fetched at</p><p className="text-sm">{new Date(preferredQuery.data.quote.fetchedAt).toLocaleTimeString()}</p></div>
-              <div><p className="text-xs text-muted-foreground">Fallback</p><p className="text-xs">{preferredQuery.data.quote.fallbackReason ?? "Not needed"}</p></div>
+              <div><p className="text-xs text-muted-foreground">Selection</p><p className="text-xs">{preferredQuery.data.quote.selectionRule === "best_top_of_book" ? "Best available top-of-book" : "—"}</p></div>
             </div>
           ) : null}
-          <p className="mt-3 text-xs text-muted-foreground">Selection rule: TheTrueTrade first when its perpetual last price is valid; Binance USD-M Futures is the fallback. This quote is read-only and is not an order-book, mark-price, or candle substitute.</p>
+          <p className="mt-3 text-xs text-muted-foreground">Buy: lowest published ask. Sell: highest published bid. Exact ties select Binance. This compares top-of-book only; it does not account for full depth, fees, slippage, or guarantee execution. Read-only; no orders are sent.</p>
         </Panel>
       )}
 
