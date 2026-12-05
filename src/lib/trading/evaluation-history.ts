@@ -104,7 +104,8 @@ function validRun(value: unknown): value is HistoricalEvaluationRun {
         !Number.isInteger(item.positiveReturnFolds) || item.positiveReturnFolds < 0 || item.positiveReturnFolds > item.folds.length ||
         !finite(item.worstFoldReturnImprovementPct) ||
         !Number.isInteger(item.regimesCovered) || item.regimesCovered < 0 || item.regimesCovered > item.folds.length ||
-        !Number.isInteger(item.minimumDistinctRegimes) || item.minimumDistinctRegimes < 1 || item.minimumDistinctRegimes > item.folds.length) return false;
+        !Number.isInteger(item.minimumDistinctRegimes) || item.minimumDistinctRegimes < 1 || item.minimumDistinctRegimes > item.folds.length ||
+        item.regimesCovered !== new Set(item.folds.map((fold) => fold.regime)).size) return false;
     return item.folds.every((fold) => fold && Number.isInteger(fold.index) &&
       finite(fold.startAt) && finite(fold.endAt) && fold.startAt < fold.endAt &&
       ["trend_up", "trend_down", "range", "high_volatility"].includes(fold.regime) &&
