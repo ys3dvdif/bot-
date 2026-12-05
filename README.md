@@ -153,3 +153,10 @@ The signal engine now classifies the supplied closed-candle history as an uptren
 ### Walk-forward strategy candidate evaluation
 
 The research engine now compares a proposed parameter profile against the current baseline across multiple chronological out-of-sample windows. Each fold uses only candles available up to that fold's end, prevents new entries before its test-window start, and reports baseline-versus-candidate return, drawdown, expectancy and trade count. A candidate is not promoted unless every fold meets the minimum trade count, its worst out-of-sample drawdown stays under the configured ceiling, and median return improvement plus average expectancy both beat the baseline. This is a deterministic evaluation/promotion gate, not an automatic parameter optimizer; passing it only makes a candidate eligible for a separate paper-only trial. It does not change the active strategy or enable live trading.
+
+
+### Versioned strategy registry and paper-trial rollback
+
+Strategy parameter candidates are now stored as versioned, immutable snapshots with a parent version and monotonically increasing version number. A passing walk-forward evaluation changes a candidate to `eligible` only; it does not activate the profile. Starting a paper trial is a separate explicit action. During a trial, rolling paper observations can trigger automatic rollback to the previous known-good profile when the minimum trade sample is met and either expectancy is non-positive or the configured drawdown ceiling is breached. A trial can also be explicitly completed after review.
+
+The registry serializes with a schema version and rejects corrupt, unsupported, or internally inconsistent persisted state. It manages strategy parameters only: risk settings, leverage limits, order permissions and live-execution state are outside its control and are never relaxed by candidate promotion. This module is a tested registry/state engine; it is not yet wired to the dashboard or the current paper store, and browser-local persistence is not cloud synchronization. Current simulated paper results must not be described as live TheTrueTrade learning.
