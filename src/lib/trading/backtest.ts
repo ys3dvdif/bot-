@@ -189,11 +189,11 @@ export function runBacktest(candles: Candle[], p: StrategyParams, cfg: BacktestC
         const qty = sizing.quantity;
         const notional = sizing.notional;
         const entryFee = notional * fee;
-        equity -= entryFee;
         const bracketLiquidation = cfg.maintenanceMarginTiers
           ? calculateTieredLiquidationPrice({ side: sig.side, entryPrice: entry, quantity: qty, leverage: cfg.leverage, tiers: cfg.maintenanceMarginTiers })
           : null;
         if (cfg.maintenanceMarginTiers && !bracketLiquidation) continue;
+        equity -= entryFee;
         const maintenanceRate = maintenanceMarginPct / 100;
         const liquidationPrice = bracketLiquidation?.price ?? (sig.side === "long"
           ? entry * (1 - 1 / cfg.leverage + maintenanceRate)
