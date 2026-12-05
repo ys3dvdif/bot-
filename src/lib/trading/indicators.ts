@@ -133,21 +133,46 @@ export function supportResistance(candles: Candle[], lookback: number) {
   };
 }
 
-/** Aggregate candles into a higher timeframe (groups of n). */
+/**
+ * Aggregate only complete, epoch-aligned higher-timeframe candles.
+ * Partial buckets and buckets with missing/out-of-order sub-candles are
+ * discarded so a backtest window never shifts HTF boundaries or uses a
+ * still-forming higher-timeframe candle.
+ */
 export function aggregate(candles: Candle[], n: number): Candle[] {
-  const out: Candle[] = [];
-  for (let i = 0; i + n <= candles.length; i += n) {
-    const g = candles.slice(i, i + n);
-    const first = g[0]!;
-    const last = g[g.length - 1]!;
-    out.push({
-      t: first.t,
+  if (!Number.isInteger(n) || n < 1 || candles.length < n) return [];
+  const deltas = candles.slice(1).map((c, i) => c.t - candles[i]!.t).filter((d) => d > 0);
+  if (deltas.length === 0) return [];
+  const step = Math.min(...deltas);
+  if (!Number.isFinite(step) || step <= 0) return [];
+
+  const buckets = new Map<number, Map<number, Candle>>();
+  for (const candle of candles) {
+    const width = step * n;
+    const bucketStart = Math.floor(candle.t / width) * width;
+    const index = Math.round((candle.t - bucketStart) / step);
+    if (index < 0 || index >= n || bucketStart + index * step !== candle.t) continue;
+    const bucket = buckets.get(bucketStart) ?? new Map<number, Candle>();
+    bucket.set(index, candle);
+    buckets.set(bucketStart, bucket);
+  }
+
+  const result: Candle[] = [];
+  for (const [bucketStart, bucket] of [...buckets.entries()].sort((a, b) => a[0] - b[0])) {
+    if (bucket.size !== n) continue;
+    const group = Array.from({ length: n }, (_, index) => bucket.get(index));
+    if (group.some((candle) => candle == null)) continue;
+    const complete = group as Candle[];
+    const first = complete[0]!;
+    const last = complete[n - 1]!;
+    result.push({
+      t: bucketStart,
       o: first.o,
       c: last.c,
-      h: Math.max(...g.map((x) => x.h)),
-      l: Math.min(...g.map((x) => x.l)),
-      v: g.reduce((s, x) => s + x.v, 0),
+      h: Math.max(...complete.map((c) => c.h)),
+      l: Math.min(...complete.map((c) => c.l)),
+      v: complete.reduce((sum, c) => sum + c.v, 0),
     });
   }
-  return out;
+  return result;
 }
