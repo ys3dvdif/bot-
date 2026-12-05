@@ -4,6 +4,7 @@ import { credentialStatus } from "./exchange.server";
 import { runBacktest } from "./trading/backtest";
 import { DEFAULT_STRATEGY, TIMEFRAME_MS, type Timeframe } from "./trading/types";
 import { evaluate } from "./trading/strategy";
+import { analyzeMarketStructure } from "./trading/market-structure";
 import { fetchTheTrueTradeContracts, fetchTheTrueTradeOrderBook } from "./trading/thetruetrade";
 import { fetchBinanceUsdMFuturesCandles } from "./trading/binance-futures";
 import { fetchPreferredQuote } from "./trading/quote-source";
@@ -104,6 +105,7 @@ export const getMultiTimeframeSignal = createServerFn({ method: "POST" })
       ? higherRaw.filter((candle) => candle.t + higherStep <= now && candle.t + higherStep <= latestPrimary.t + primaryStep)
       : [];
     const signal = evaluate(primary, { ...DEFAULT_STRATEGY, ...data.strategy }, higher);
+    const marketStructure = analyzeMarketStructure(primary);
     return {
       ok: true as const,
       source: "Binance USD-M Futures",
@@ -114,6 +116,7 @@ export const getMultiTimeframeSignal = createServerFn({ method: "POST" })
       primaryCandleCount: primary.length,
       higherTimeframeCandleCount: higher.length,
       signal,
+      marketStructure,
       noTrade: signal.side === "none",
     };
   });
