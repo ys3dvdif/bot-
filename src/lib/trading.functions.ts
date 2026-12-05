@@ -55,7 +55,6 @@ export const runBacktestFn = createServerFn({ method: "POST" })
         leverage: z.number().min(1).max(20),
         feePct: z.number().min(0).max(1),
         slippagePct: z.number().min(0).max(2),
-        fundingRatePct: z.number().min(-5).max(5).optional(),
         maintenanceMarginPct: z.number().min(0).max(19).optional(),
         liquidationFeePct: z.number().min(0).max(20).optional(),
       })
