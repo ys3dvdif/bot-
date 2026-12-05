@@ -79,7 +79,7 @@ The currently published TheTrueTrade API guide repository contains only the Coin
 
 All next exchange integration work must stay exclusively on TheTrueTrade and prioritize obtaining and validating its official authenticated API contract for: account balances, contract specifications and per-contract maximum leverage, maintenance-margin tiers/cumulative deductions, mark price and historical candles, positions, order placement/amend/cancel, and TP/SL. Each capability must have documented request/response schemas, authentication rules, rate limits, and test fixtures before implementation. Keep order and account actions disabled until the API contract and separate user approval are in place.
 
-Binance is a secondary research-data provider for historical backtests only. Binance account-specific leverage brackets are Binance-only and must never be represented as TheTrueTrade margin rules or used to authorize a TheTrueTrade order.
+Legacy Binance historical-research and backtest modules remain in the repository for existing offline research only; they are not part of new exchange-integration work, are not a quote fallback, and must never be used to authorize a TheTrueTrade order. All new exchange work remains TheTrueTrade-only.
 
 ## Market-data source boundaries
 
