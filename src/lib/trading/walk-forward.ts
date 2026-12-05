@@ -1,5 +1,6 @@
 import { runBacktest, type BacktestConfig, type BacktestResult } from "./backtest";
 import type { Candle, StrategyParams } from "./types";
+import { detectMarketRegime, type MarketRegime } from "./regime";
 
 export type StrategyCandidate = { id: string; params: StrategyParams };
 export type WalkForwardConfig = {
@@ -10,11 +11,13 @@ export type WalkForwardConfig = {
   maximumDrawdownPct?: number;
   minimumPositiveReturnFolds?: number;
   maximumFoldUnderperformancePct?: number;
+  minimumDistinctRegimes?: number;
 };
 export type CandidateFold = {
   index: number;
   startAt: number;
   endAt: number;
+  regime: MarketRegime["state"];
   baseline: Pick<BacktestResult, "totalReturnPct" | "maxDrawdownPct" | "performance" | "trades">;
   candidate: Pick<BacktestResult, "totalReturnPct" | "maxDrawdownPct" | "performance" | "trades">;
 };
@@ -31,6 +34,8 @@ export type CandidateEvaluation = {
   worstFoldReturnImprovementPct: number;
   minimumPositiveReturnFolds: number;
   maximumFoldUnderperformancePct: number;
+  regimesCovered: number;
+  minimumDistinctRegimes: number;
 };
 
 /**
@@ -53,13 +58,14 @@ export function evaluateStrategyCandidate(
   const maximumDrawdownPct = options.maximumDrawdownPct ?? 15;
   const minimumPositiveReturnFolds = options.minimumPositiveReturnFolds ?? Math.ceil(folds / 2);
   const maximumFoldUnderperformancePct = options.maximumFoldUnderperformancePct ?? 5;
+  const minimumDistinctRegimes = options.minimumDistinctRegimes ?? 2;
 
   if (!Array.isArray(candles) || candles.length < 100) throw new RangeError("At least 100 ordered candles are required");
   if (!candidate || typeof candidate.id !== "string" || !candidate.id.trim()) throw new TypeError("Candidate id is required");
   if (!Number.isInteger(folds) || folds < 2 || folds > 10) throw new RangeError("Folds must be an integer between 2 and 10");
   if (!Number.isFinite(testFraction) || testFraction < 0.1 || testFraction > 0.4) throw new RangeError("Test fraction must be between 0.1 and 0.4");
   if (!Number.isInteger(minimumTradesPerFold) || minimumTradesPerFold < 1) throw new RangeError("Minimum trades per fold must be positive");
-  if (![minimumReturnImprovementPct, maximumDrawdownPct, maximumFoldUnderperformancePct].every(Number.isFinite) || minimumReturnImprovementPct < 0 || maximumDrawdownPct <= 0 || maximumFoldUnderperformancePct < 0 || !Number.isInteger(minimumPositiveReturnFolds) || minimumPositiveReturnFolds < 1 || minimumPositiveReturnFolds > folds) {
+  if (![minimumReturnImprovementPct, maximumDrawdownPct, maximumFoldUnderperformancePct].every(Number.isFinite) || minimumReturnImprovementPct < 0 || maximumDrawdownPct <= 0 || maximumFoldUnderperformancePct < 0 || !Number.isInteger(minimumPositiveReturnFolds) || minimumPositiveReturnFolds < 1 || minimumPositiveReturnFolds > folds || !Number.isInteger(minimumDistinctRegimes) || minimumDistinctRegimes < 1 || minimumDistinctRegimes > folds) {
     throw new RangeError("Promotion thresholds must be finite and non-negative");
   }
   for (let i = 0; i < candles.length; i++) {
@@ -76,11 +82,16 @@ export function evaluateStrategyCandidate(
   let totalTrades = 0;
   let worstDrawdownPct = 0;
   let enoughTradesEveryFold = true;
+  const regimes = new Set<MarketRegime["state"]>();
 
   for (let fold = 0; fold < folds; fold++) {
     const endIndex = candles.length - (folds - fold - 1) * testSize;
     const startIndex = endIndex - testSize;
     const testStartAt = candles[startIndex]!.t;
+    // Regime is classified from the training prefix only, before the test window starts.
+    const regime = detectMarketRegime(candles.slice(0, startIndex));
+    if (regime.state === "insufficient_data") throw new RangeError(`Insufficient pre-test history to classify market regime for fold ${fold + 1}`);
+    regimes.add(regime.state);
     const window = candles.slice(0, endIndex);
     const baselineResult = runBacktest(window, baseline, { ...backtestConfig, tradeStartAt: testStartAt });
     const candidateResult = runBacktest(window, candidate.params, { ...backtestConfig, tradeStartAt: testStartAt });
@@ -110,7 +121,7 @@ export function evaluateStrategyCandidate(
       performance: candidateResult.performance,
       trades: candidateResult.trades,
     };
-    results.push({ index: fold + 1, startAt: testStartAt, endAt: candles[endIndex - 1]!.t, baseline: baselineMetrics, candidate: candidateMetrics });
+    results.push({ index: fold + 1, startAt: testStartAt, endAt: candles[endIndex - 1]!.t, regime: regime.state, baseline: baselineMetrics, candidate: candidateMetrics });
     improvements.push(candidateResult.totalReturnPct - baselineResult.totalReturnPct);
     totalTrades += candidateResult.trades.length;
     worstDrawdownPct = Math.max(worstDrawdownPct, candidateResult.maxDrawdownPct);
@@ -126,14 +137,18 @@ export function evaluateStrategyCandidate(
   const worstFoldReturnImprovementPct = Math.min(...improvements);
   const candidateExpectancy = results.reduce((sum, fold) => sum + fold.candidate.performance.expectancy, 0) / results.length;
   const baselineExpectancy = results.reduce((sum, fold) => sum + fold.baseline.performance.expectancy, 0) / results.length;
-  const eligible = enoughTradesEveryFold && worstDrawdownPct <= maximumDrawdownPct &&
+  const regimesCovered = regimes.size;
+  const enoughRegimeCoverage = regimesCovered >= minimumDistinctRegimes;
+  const eligible = enoughTradesEveryFold && enoughRegimeCoverage && worstDrawdownPct <= maximumDrawdownPct &&
     Number.isFinite(candidateExpectancy) && Number.isFinite(baselineExpectancy);
   const promoted = eligible && medianReturnImprovementPct >= minimumReturnImprovementPct &&
     candidateExpectancy > baselineExpectancy && positiveReturnFolds >= minimumPositiveReturnFolds &&
     worstFoldReturnImprovementPct >= -maximumFoldUnderperformancePct;
   const reason = !enoughTradesEveryFold
     ? "Rejected: insufficient candidate trades in at least one out-of-sample fold"
-    : worstDrawdownPct > maximumDrawdownPct
+    : !enoughRegimeCoverage
+      ? "Rejected: historical sample does not cover enough distinct market regimes"
+      : worstDrawdownPct > maximumDrawdownPct
       ? "Rejected: candidate exceeds the maximum out-of-sample drawdown"
       : !eligible
         ? "Rejected: invalid out-of-sample metrics"
@@ -144,5 +159,5 @@ export function evaluateStrategyCandidate(
             : !promoted
           ? "Not promoted: candidate did not beat baseline return and expectancy gates"
           : "Passed all out-of-sample promotion gates; eligible for paper-only trial";
-  return { candidateId: candidate.id, eligible, promoted, reason, folds: results, totalTrades, medianReturnImprovementPct, worstDrawdownPct, positiveReturnFolds, worstFoldReturnImprovementPct, minimumPositiveReturnFolds, maximumFoldUnderperformancePct };
+  return { candidateId: candidate.id, eligible, promoted, reason, folds: results, totalTrades, medianReturnImprovementPct, worstDrawdownPct, positiveReturnFolds, worstFoldReturnImprovementPct, minimumPositiveReturnFolds, maximumFoldUnderperformancePct, regimesCovered, minimumDistinctRegimes };
 }
