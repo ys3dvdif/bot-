@@ -248,3 +248,31 @@ describe("backtest performance accounting", () => {
     });
   });
 });
+
+
+describe("backtest tiered maintenance margin", () => {
+  it("uses supplied account tiers for liquidation and reports the model", () => {
+    mockedEvaluate.mockReturnValueOnce(longSignal).mockReturnValue(noSignal);
+    const markPriceCandles = candles.map((c) => ({ ...c }));
+    markPriceCandles[107]!.l = 80;
+    const result = runBacktest(candles, DEFAULT_STRATEGY, {
+      initialCapital: 10_000, positionPct: 10, leverage: 2,
+      feePct: 0, slippagePct: 0, markPriceCandles,
+      maintenanceMarginTiers: [
+        { notionalFloor: 0, notionalCap: 100_000, maintenanceMarginRate: 0.005, maintenanceAmount: 0, initialLeverage: 20 },
+      ],
+    });
+    expect(result.marginModel).toBe("account-brackets-current");
+    expect(result.liquidationCount).toBe(1);
+  });
+
+  it("fails closed on malformed margin tiers", () => {
+    expect(() => runBacktest(candles, DEFAULT_STRATEGY, {
+      initialCapital: 10_000, positionPct: 10, leverage: 2,
+      feePct: 0, slippagePct: 0,
+      maintenanceMarginTiers: [
+        { notionalFloor: 10, notionalCap: 100_000, maintenanceMarginRate: 0.005, maintenanceAmount: 0, initialLeverage: 20 },
+      ],
+    })).toThrow("start at zero notional");
+  });
+});
