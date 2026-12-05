@@ -106,6 +106,9 @@ export const runBacktestFn = createServerFn({ method: "POST" })
       },
       candleCount: candles.length,
       candleSource: "Binance USD-M Futures" as const,
+      markPriceCandleCount: markPriceCandles.length,
+      fundingEventCount: fundingEvents.length,
+      derivativesDataSource: "Binance USD-M historical mark-price klines and funding settlements" as const,
     };
   });
 
