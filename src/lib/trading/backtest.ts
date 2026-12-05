@@ -73,7 +73,8 @@ export function runBacktest(candles: Candle[], p: StrategyParams, cfg: BacktestC
   let maxDd = 0;
   const curve: BacktestResult["equity"] = [];
   const trades: Trade[] = [];
-  let pos: { side: Side; qty: number; entry: number; stop: number; tp: number; openedAt: number; fees: number; fundingPaid: number; nextFundingAt: number; liquidationPrice: number } | null = null;\n  let totalFundingPaid = 0;\n  let liquidationCount = 0;
+  let pos: { side: Side; qty: number; entry: number; stop: number; tp: number; openedAt: number; fees: number; fundingPaid: number; nextFundingAt: number; liquidationPrice: number } | null = null;
+  let totalFundingPaid = 0;\n  let liquidationCount = 0;
   const slip = cfg.slippagePct / 100;
   const fee = cfg.feePct / 100;
 
