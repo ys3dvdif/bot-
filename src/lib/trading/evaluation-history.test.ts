@@ -46,6 +46,12 @@ describe("historical evaluation run archive", () => {
     expect(() => serializeEvaluationHistory([ { ...item, candleCount: Number.NaN } ])).toThrow();
   });
 
+  it("rejects archived regime counts that do not match fold classifications", () => {
+    const item = run();
+    const forged = { ...item, outcomes: [{ ...item.outcomes[0]!, regimesCovered: 2 }] };
+    expect(parseEvaluationHistory(JSON.stringify([forged]))).toEqual([]);
+  });
+
   it("keeps newest entries first, de-duplicates ids and caps retention", () => {
     let history = [run("old")];
     history = appendEvaluationRun(history, run("new"));
