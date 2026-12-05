@@ -6,7 +6,7 @@ import { Activity, RefreshCw, RadioTower } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Panel, RiskNotice } from "@/components/app/Panel";
-import { getTheTrueTradeMarkets, getTheTrueTradeOrderBook } from "@/lib/trading.functions";
+import { getTheTrueTradeMarkets, getTheTrueTradeOrderBook, getPreferredMarketQuote } from "@/lib/trading.functions";
 
 export const Route = createFileRoute("/markets")({
   head: () => ({
@@ -24,11 +24,21 @@ const price = (value: number | null) =>
 function MarketsPage() {
   const fetchMarkets = useServerFn(getTheTrueTradeMarkets);
   const fetchBook = useServerFn(getTheTrueTradeOrderBook);
+  const fetchPreferredQuote = useServerFn(getPreferredMarketQuote);
   const [selected, setSelected] = useState("");
   const marketsQuery = useQuery({
     queryKey: ["thetruetrade-markets"],
     queryFn: () => fetchMarkets(),
     refetchInterval: 30_000,
+    retry: 1,
+  });
+  const preferredSymbol = selected ? selected.replace("-PERP", "").replace(/(USDT|USDC|USD)$/, "/$1") : "";
+  const preferredQuery = useQuery({
+    queryKey: ["preferred-market-quote", preferredSymbol],
+    queryFn: () => fetchPreferredQuote({ data: { symbol: preferredSymbol } }),
+    enabled: Boolean(preferredSymbol),
+    refetchInterval: 15_000,
+    staleTime: 8_000,
     retry: 1,
   });
   const bookQuery = useQuery({
@@ -103,6 +113,24 @@ function MarketsPage() {
       </Panel>
 
       {selected && (
+        <Panel title={`Preferred Quote · ${selected}`}>
+          {preferredQuery.isLoading ? (
+            <p className="py-4 text-sm text-muted-foreground">Resolving preferred quote…</p>
+          ) : preferredQuery.data?.ok === false ? (
+            <p className="py-4 text-sm text-destructive">{preferredQuery.data.error}</p>
+          ) : preferredQuery.data?.ok ? (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div><p className="text-xs text-muted-foreground">Selected price</p><p className="num text-lg font-semibold">{price(preferredQuery.data.quote.price)}</p></div>
+              <div><p className="text-xs text-muted-foreground">Selected source</p><p className="text-sm font-semibold">{preferredQuery.data.quote.source}</p></div>
+              <div><p className="text-xs text-muted-foreground">Fetched at</p><p className="text-sm">{new Date(preferredQuery.data.quote.fetchedAt).toLocaleTimeString()}</p></div>
+              <div><p className="text-xs text-muted-foreground">Fallback</p><p className="text-xs">{preferredQuery.data.quote.fallbackReason ?? "Not needed"}</p></div>
+            </div>
+          ) : null}
+          <p className="mt-3 text-xs text-muted-foreground">Selection rule: TheTrueTrade first when its perpetual last price is valid; Binance USD-M Futures is the fallback. This quote is read-only and is not an order-book, mark-price, or candle substitute.</p>
+        </Panel>
+      )}
+
+      {selected && (
         <Panel title={`Order Book · ${selected}`}>
           {bookQuery.isLoading ? (
             <p className="py-4 text-sm text-muted-foreground">Loading order book…</p>
@@ -127,7 +155,7 @@ function MarketsPage() {
 
       <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/20 p-3 text-xs text-muted-foreground">
         <Activity className="mt-0.5 h-4 w-4 shrink-0" />
-        This page only reads public contract summaries and order-book snapshots. It cannot place, cancel, or modify orders. The documented feed provides contract summaries and order-book snapshots, not OHLCV candles or an explicit mark-price stream. Last traded and index prices are displayed separately and must not be treated as mark price. Strategy and backtest still use separately labelled synthetic paper data until a verified candle source is integrated.
+        This page only reads public market data. It cannot place, cancel, or modify orders. Preferred quotes use TheTrueTrade first and Binance USD-M Futures as fallback; order-book snapshots remain TheTrueTrade-only. Historical backtests use Binance USD-M Futures candles. The paper dashboard and strategy simulation remain synthetic and are clearly separate from these exchange feeds. Last traded and index prices must not be treated as mark price.
       </div>
       <RiskNotice />
     </div>
