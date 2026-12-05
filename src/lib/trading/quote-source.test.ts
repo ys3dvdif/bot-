@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it } from "vitest";
 import { fetchPreferredQuote } from "./quote-source";
 
 const response = (payload: unknown, status = 200) => new Response(JSON.stringify(payload), { status });
