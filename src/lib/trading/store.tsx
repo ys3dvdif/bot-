@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { generateCandles, nextCandle, rng, SYMBOLS } from "./market";
 import { checkOrder, defaultStops } from "./risk";
 import { calculatePositionSize } from "./sizing";
+import { rollDailyRiskBaseline } from "./daily-risk";
 import { evaluate } from "./strategy";
 import {
   DEFAULT_RISK,
@@ -34,6 +35,7 @@ type State = {
   candles: Record<string, Candle[]>;
   balance: number; // realized cash
   dayStartEquity: number;
+  dayKey: string;
   positions: Position[];
   trades: Trade[];
   orders: OrderRecord[];
@@ -62,6 +64,7 @@ function initState(): State {
     candles: initialCandles(ANCHOR),
     balance: START_BALANCE,
     dayStartEquity: START_BALANCE,
+    dayKey: new Date(ANCHOR).toISOString().slice(0, 10),
     positions: [],
     trades: [],
     orders: [],
@@ -189,7 +192,7 @@ export function TradingProvider({ children }: { children: ReactNode }) {
     } catch {
       /* ignore */
     }
-    setState((s) => log({ ...s, now, candles: initialCandles(now), strategy, risk, equityHistory: [{ t: now, equity: START_BALANCE }] }, "system", "Session started in PAPER mode"));
+    setState((s) => log({ ...s, now, candles: initialCandles(now), dayStartEquity: START_BALANCE, dayKey: new Date(now).toISOString().slice(0, 10), strategy, risk, equityHistory: [{ t: now, equity: START_BALANCE }] }, "system", "Session started in PAPER mode"));
   }, []);
 
   useEffect(() => {
@@ -226,6 +229,13 @@ export function TradingProvider({ children }: { children: ReactNode }) {
           }
         }
         const eq = equityOf(s);
+        // Reset the daily-loss baseline on UTC day rollover before evaluating the breaker.
+        const dailyBaseline = rollDailyRiskBaseline(
+          { dayKey: s.dayKey, dayStartEquity: s.dayStartEquity },
+          s.now,
+          eq,
+        );
+        s = { ...s, ...dailyBaseline };
         // Daily loss breaker
         const lossPct = ((s.dayStartEquity - eq) / s.dayStartEquity) * 100;
         if (s.botRunning && lossPct >= s.risk.maxDailyLossPct) {
