@@ -128,3 +128,6 @@ The quote resolver compares both venues' published top-of-book: buys select the 
 ### TheTrueTrade-only quote policy
 
 The Markets page resolves buy references from the lowest ask and sell references from the highest bid in TheTrueTrade's own documented public order book. It first verifies that the perpetual contract is listed, then reads its TheTrueTrade order book; unavailable or stale TheTrueTrade data fails closed. No other exchange is queried or substituted for this quote. The value is a top-of-book reference only, not a guarantee of execution after depth, fees, and slippage.
+
+
+The quote resolver also enforces a stricter 30-second maximum age for a quote used as an execution reference (the general order-book display has its own broader stale-data guard). It returns the exchange-provided timestamp and quantity available at the selected best price. The UI labels this as a reference only; it does not imply a guaranteed fill or place orders.
