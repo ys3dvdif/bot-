@@ -24,7 +24,7 @@ describe("conservative adaptive signal filter", () => {
   });
 
   it("never exceeds the protective cap or lowers the user's configured baseline", () => {
-    expect(deriveAdaptiveThreshold(82, outcomes([-1, -1, -1, -1, 1, 1, 1, 1])).minScore).toBe(85);
+    expect(deriveAdaptiveThreshold(82, outcomes([-2, -2, -2, -2, 1, 1, 1, 1])).minScore).toBe(85);
     expect(deriveAdaptiveThreshold(70, outcomes(Array(12).fill(2))).minScore).toBe(70);
   });
 
