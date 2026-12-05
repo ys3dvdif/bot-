@@ -5,7 +5,7 @@ import type { CandidateEvaluation } from "./walk-forward";
 function evaluation(candidateId: string): CandidateEvaluation {
   return {
     candidateId, eligible: true, promoted: true, reason: "Passed gates", totalTrades: 9,
-    medianReturnImprovementPct: 0.8, worstDrawdownPct: 4, positiveReturnFolds: 3, worstFoldReturnImprovementPct: 0.5,
+    medianReturnImprovementPct: 0.8, worstDrawdownPct: 4, positiveReturnFolds: 3, worstFoldReturnImprovementPct: 0.5, minimumPositiveReturnFolds: 2, maximumFoldUnderperformancePct: 5,
     folds: [1, 2, 3].map((index) => ({
       index, startAt: index * 1000, endAt: index * 2000,
       baseline: { totalReturnPct: 1, maxDrawdownPct: 3, performance: { expectancy: 0.2 }, trades: [{ id: "baseline-trade" } as never] },
