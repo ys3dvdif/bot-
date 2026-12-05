@@ -254,7 +254,7 @@ describe("backtest tiered maintenance margin", () => {
   it("uses supplied account tiers for liquidation and reports the model", () => {
     mockedEvaluate.mockReturnValueOnce(longSignal).mockReturnValue(noSignal);
     const markPriceCandles = candles.map((c) => ({ ...c }));
-    markPriceCandles[107]!.l = 80;
+    markPriceCandles[107]!.l = 40;
     const result = runBacktest(candles, DEFAULT_STRATEGY, {
       initialCapital: 10_000, positionPct: 10, leverage: 2,
       feePct: 0, slippagePct: 0, markPriceCandles,
@@ -274,5 +274,21 @@ describe("backtest tiered maintenance margin", () => {
         { notionalFloor: 10, notionalCap: 100_000, maintenanceMarginRate: 0.005, maintenanceAmount: 0, initialLeverage: 20 },
       ],
     })).toThrow("start at zero notional");
+  });
+});
+
+
+describe("tiered margin leverage caps", () => {
+  it("does not charge entry fees when the account bracket rejects the requested leverage", () => {
+    mockedEvaluate.mockReturnValueOnce(longSignal).mockReturnValue(noSignal);
+    const result = runBacktest(candles, DEFAULT_STRATEGY, {
+      initialCapital: 10_000, positionPct: 10, leverage: 2,
+      feePct: 0.1, slippagePct: 0,
+      maintenanceMarginTiers: [
+        { notionalFloor: 0, notionalCap: 100_000, maintenanceMarginRate: 0.005, maintenanceAmount: 0, initialLeverage: 1 },
+      ],
+    });
+    expect(result.trades).toHaveLength(0);
+    expect(result.finalEquity).toBe(10_000);
   });
 });
