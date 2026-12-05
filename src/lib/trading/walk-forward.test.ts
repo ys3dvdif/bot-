@@ -18,6 +18,8 @@ describe("walk-forward candidate promotion", () => {
     const decision = evaluateStrategyCandidate(candles, DEFAULT_STRATEGY, { id: "candidate-a", params: candidate }, config);
     expect(decision.promoted).toBe(true);
     expect(decision.folds).toHaveLength(3);
+    expect(decision.positiveReturnFolds).toBe(3);
+    expect(decision.worstFoldReturnImprovementPct).toBe(1);
   });
 
   it("refuses promotion when any fold has too few trades", () => {
@@ -32,6 +34,32 @@ describe("walk-forward candidate promotion", () => {
     const decision = evaluateStrategyCandidate(candles, DEFAULT_STRATEGY, { id: "candidate-c", params: { ...DEFAULT_STRATEGY, minScore: 65 } }, config);
     expect(decision.promoted).toBe(false);
     expect(decision.reason).toContain("drawdown");
+  });
+
+  it("rejects a candidate whose median is positive but too few folds beat baseline", () => {
+    let call = 0;
+    mockedRun.mockImplementation((_candles, params) => {
+      if (params.minScore === 60) return result(1, 3, 2);
+      call++;
+      return call % 2 === 1 ? result(2, 4, 3) : result(0.5, 4, 3);
+    });
+    const decision = evaluateStrategyCandidate(candles, DEFAULT_STRATEGY, { id: "candidate-inconsistent", params: { ...DEFAULT_STRATEGY, minScore: 65 } }, config);
+    expect(decision.promoted).toBe(false);
+    expect(decision.positiveReturnFolds).toBe(1);
+    expect(decision.reason).toContain("consistency");
+  });
+
+  it("rejects severe underperformance in the weakest fold", () => {
+    let call = 0;
+    mockedRun.mockImplementation((_candles, params) => {
+      if (params.minScore === 60) return result(1, 3, 2);
+      call++;
+      return call === 1 ? result(2, 4, 3) : call === 2 ? result(0, 4, 3) : result(-8, 4, 3);
+    });
+    const decision = evaluateStrategyCandidate(candles, DEFAULT_STRATEGY, { id: "candidate-weak-fold", params: { ...DEFAULT_STRATEGY, minScore: 65 } }, config);
+    expect(decision.promoted).toBe(false);
+    expect(decision.worstFoldReturnImprovementPct).toBe(-9);
+    expect(decision.reason).toContain("weakest fold");
   });
 
   it("rejects non-finite backtest metrics instead of marking a candidate eligible", () => {
