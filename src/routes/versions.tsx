@@ -75,26 +75,35 @@ function Page() {
     let passed = 0;
     let rejected = 0;
     const completedEvaluations: CandidateEvaluation[] = [];
+    const failures: string[] = [];
     try {
       const config = { initialCapital: 10_000, positionPct: 10, leverage: 1, feePct: 0.04, slippagePct: 0.02, maintenanceMarginPct: 0.5, liquidationFeePct: 0.5 };
       const validation = { folds: 3, testFraction: 0.3, minimumTradesPerFold: 3, minimumReturnImprovementPct: 0.1, maximumDrawdownPct: 15 };
       for (const profile of pending) {
-        const evaluation = evaluateStrategyCandidate(historicalCandles, baseline.params, { id: profile.id, params: profile.params }, config, validation);
-        recordStrategyEvaluation(profile.id, evaluation);
-        completedEvaluations.push(evaluation);
-        if (evaluation.promoted && evaluation.eligible) passed++; else rejected++;
+        try {
+          const evaluation = evaluateStrategyCandidate(historicalCandles, baseline.params, { id: profile.id, params: profile.params }, config, validation);
+          recordStrategyEvaluation(profile.id, evaluation);
+          completedEvaluations.push(evaluation);
+          if (evaluation.promoted && evaluation.eligible) passed++; else rejected++;
+        } catch (error) {
+          failures.push(profile.id + ": " + (error instanceof Error ? error.message : "evaluation failed"));
+        }
       }
-      const run = summarizeEvaluationRun({
-        id: "evaluation-" + Date.now(),
-        createdAt: Date.now(),
-        dataLabel,
-        candles: historicalCandles,
-        baselineProfileId: baseline.id,
-        evaluations: completedEvaluations,
-        policy: { ...config, ...validation },
-      });
-      setEvaluationHistory((current) => appendEvaluationRun(current, run));
-      setEvaluationMessage("Evaluation finished: " + pending.length + " candidates checked; " + passed + " passed and " + rejected + " rejected. Review each result before approving a paper trial.");
+      if (completedEvaluations.length) {
+        const createdAt = Date.now();
+        const run = summarizeEvaluationRun({
+          id: "evaluation-" + createdAt,
+          createdAt,
+          dataLabel,
+          candles: historicalCandles,
+          baselineProfileId: baseline.id,
+          evaluations: completedEvaluations,
+          policy: { ...config, ...validation },
+        });
+        setEvaluationHistory((current) => appendEvaluationRun(current, run));
+      }
+      const completed = completedEvaluations.length;
+      setEvaluationMessage("Evaluation finished: " + completed + " of " + pending.length + " candidates completed; " + passed + " passed, " + rejected + " rejected, " + failures.length + " failed. " + (failures.length ? failures.join(" | ") : "Review each result before approving a paper trial."));
     } catch (error) {
       setDataError(error instanceof Error ? error.message : "Historical evaluation failed.");
     } finally {
