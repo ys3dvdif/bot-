@@ -5,6 +5,7 @@ import { calculatePositionSize } from "./sizing";
 import { rollDailyRiskBaseline } from "./daily-risk";
 import { evaluate } from "./strategy";
 import { deriveAdaptiveThreshold } from "./adaptive";
+import { generateStrategyCandidates as buildStrategyCandidates } from "./candidate-generator";
 import {
   addStrategyCandidate, completePaperTrial, createStrategyRegistry, observePaperTrial,
   parseStrategyRegistry, recordCandidateEvaluation, serializeStrategyRegistry, startPaperTrial,
@@ -220,6 +221,7 @@ type Ctx = {
   setMode: (m: TradingMode) => void;
   evaluateNow: (symbol: string) => Signal;
   registerStrategyCandidate: (id: string, params: StrategyParams) => void;
+  generateStrategyCandidates: () => void;
   recordStrategyEvaluation: (id: string, evaluation: CandidateEvaluation) => void;
   startStrategyTrial: (id: string) => void;
   completeStrategyTrial: (id: string) => void;
@@ -392,6 +394,23 @@ export function TradingProvider({ children }: { children: ReactNode }) {
     try { return log({ ...s, strategyRegistry: addStrategyCandidate(s.strategyRegistry, id, params, s.now) }, "system", `Strategy candidate ${id} registered`); }
     catch (error) { return log(s, "error", error instanceof Error ? error.message : "Candidate registration failed"); }
   }), []);
+  const generateStrategyCandidates = useCallback(() => setState((s) => {
+    try {
+      const generated = buildStrategyCandidates(s.strategyRegistry);
+      if (generated.candidates.length === 0) {
+        return log(s, "decision", `Candidate cycle finished: no new profiles; ${generated.skippedDuplicates} duplicates and ${generated.skippedInvalid} invalid proposals skipped`);
+      }
+      let strategyRegistry = s.strategyRegistry;
+      for (const candidate of generated.candidates) {
+        strategyRegistry = addStrategyCandidate(strategyRegistry, candidate.id, candidate.params, s.now);
+      }
+      return log({ ...s, strategyRegistry }, "system",
+        `Generated ${generated.candidates.length} bounded candidates; ${generated.skippedDuplicates} duplicates and ${generated.skippedInvalid} invalid proposals skipped. Awaiting historical out-of-sample evaluation.`,
+        { candidateIds: generated.candidates.map((candidate) => candidate.id), skippedDuplicates: generated.skippedDuplicates, skippedInvalid: generated.skippedInvalid });
+    } catch (error) {
+      return log(s, "error", error instanceof Error ? error.message : "Strategy candidate generation failed");
+    }
+  }), []);
   const recordStrategyEvaluation = useCallback((id: string, evaluation: CandidateEvaluation) => setState((s) => {
     try { const strategyRegistry = recordCandidateEvaluation(s.strategyRegistry, id, evaluation); return log({ ...s, strategyRegistry }, "decision", strategyRegistry.lastDecision, evaluation); }
     catch (error) { return log(s, "error", error instanceof Error ? error.message : "Strategy evaluation could not be recorded"); }
@@ -422,8 +441,8 @@ export function TradingProvider({ children }: { children: ReactNode }) {
   const evaluateNow = useCallback((symbol: string) => evaluate((stateRef.current.candles[symbol] ?? []).slice(0, -1), stateRef.current.strategy), []);
 
   const value = useMemo<Ctx>(
-    () => ({ state, equity: equityOf(state), placeOrder, closePosition, setRisk, setStrategy, setBot, killSwitch, resetKill, acceptProposal, dismissProposal, setLiveConfigured, setMode, evaluateNow, registerStrategyCandidate, recordStrategyEvaluation, startStrategyTrial, completeStrategyTrial, observeStrategyTrial }),
-    [state, placeOrder, closePosition, setRisk, setStrategy, setBot, killSwitch, resetKill, acceptProposal, dismissProposal, setLiveConfigured, setMode, evaluateNow, registerStrategyCandidate, recordStrategyEvaluation, startStrategyTrial, completeStrategyTrial, observeStrategyTrial],
+    () => ({ state, equity: equityOf(state), placeOrder, closePosition, setRisk, setStrategy, setBot, killSwitch, resetKill, acceptProposal, dismissProposal, setLiveConfigured, setMode, evaluateNow, registerStrategyCandidate, generateStrategyCandidates, recordStrategyEvaluation, startStrategyTrial, completeStrategyTrial, observeStrategyTrial }),
+    [state, placeOrder, closePosition, setRisk, setStrategy, setBot, killSwitch, resetKill, acceptProposal, dismissProposal, setLiveConfigured, setMode, evaluateNow, registerStrategyCandidate, generateStrategyCandidates, recordStrategyEvaluation, startStrategyTrial, completeStrategyTrial, observeStrategyTrial],
   );
   return <TradingContext.Provider value={value}>{children}</TradingContext.Provider>;
 }
