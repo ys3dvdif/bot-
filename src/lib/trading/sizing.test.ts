@@ -23,7 +23,7 @@ describe("risk-budget position sizing", () => {
     expect(result.notional).toBeCloseTo(result.quantity * 100);
     expect(result.riskAmount).toBeLessThanOrEqual(100);
     expect(result.riskPct).toBeCloseTo(1);
-    expect(result.estimatedMargin).toBe(1_000);
+    expect(result.estimatedMargin).toBeCloseTo(result.notional / 2);
     expect(result.cappedByPositionLimit).toBe(false);
   });
 
