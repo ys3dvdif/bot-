@@ -12,6 +12,9 @@ export type RiskContext = {
 
 export type RiskCheck = { allowed: boolean; violations: string[] };
 
+/** Paper execution fee assumption: 0.04% on entry and 0.04% on stop exit. */
+export const PAPER_TAKER_FEE_RATE = 0.0004;
+
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
@@ -119,12 +122,12 @@ export function checkOrder(o: OrderRequest, s: RiskSettings, ctx: RiskContext): 
     isFiniteNumber(ctx.equity) && ctx.equity > 0 &&
     isFiniteNumber(s.maxRiskPerTradePct) && s.maxRiskPerTradePct > 0
   ) {
-    const plannedRisk = o.qty * Math.abs(o.price - o.stopLoss);
+    const plannedRisk = o.qty * (Math.abs(o.price - o.stopLoss) + (o.price + o.stopLoss) * PAPER_TAKER_FEE_RATE);
     const maxRisk = (ctx.equity * s.maxRiskPerTradePct) / 100;
     if (!Number.isFinite(plannedRisk) || !Number.isFinite(maxRisk)) {
       add("Planned trade risk calculation is invalid");
     } else if (plannedRisk > maxRisk + 1e-9) {
-      add(`Planned stop risk ${plannedRisk.toFixed(2)} exceeds max ${maxRisk.toFixed(2)} (${s.maxRiskPerTradePct}% of equity)`);
+      add(`Planned stop risk including estimated round-trip fees ${plannedRisk.toFixed(2)} exceeds max ${maxRisk.toFixed(2)} (${s.maxRiskPerTradePct}% of equity)`);
     }
   }
 
