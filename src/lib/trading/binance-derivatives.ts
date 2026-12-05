@@ -96,7 +96,8 @@ export async function fetchBinanceFundingHistory(
       if (!Number.isSafeInteger(fundingTime) || (fundingTime as number) < cursor || (fundingTime as number) > to || (fundingTime as number) <= last) {
         throw new Error("Unordered or out-of-range funding events");
       }
-      const fundingRate = numeric(item.fundingRate, "funding rate", true);
+      const fundingRate = typeof item.fundingRate === "number" || typeof item.fundingRate === "string" ? Number(item.fundingRate) : Number.NaN;
+      if (!Number.isFinite(fundingRate) || Math.abs(fundingRate) > 1) throw new Error("Binance returned an invalid funding rate");
       const markPrice = numeric(item.markPrice, "funding mark price");
       result.push({ fundingTime: fundingTime as number, fundingRate, markPrice });
       last = fundingTime as number;
