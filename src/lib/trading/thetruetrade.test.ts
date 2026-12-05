@@ -89,7 +89,7 @@ describe("TheTrueTrade public market data", () => {
     }));
     await expect(fetchTheTrueTradeOrderBook("BTCUSDT-PERP", crossed, now)).rejects.toThrow("crossed");
 
-    await expect(fetchTheTrueTradeOrderBook("../BTC-PERP", crossed, now)).rejects.toThrow("Invalid ticker");
+    await expect(fetchTheTrueTradeOrderBook("../BTC-PERP", crossed, now)).rejects.toThrow("Invalid TheTrueTrade ticker identifier");
   });
 
   it("surfaces temporary upstream unavailability without returning fake data", async () => {
