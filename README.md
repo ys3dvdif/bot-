@@ -103,3 +103,8 @@ The liquidation threshold remains an explicit approximation based on the configu
 ### Trade-level P&L reporting
 
 Backtest results separate reconstructed gross P&L from net closed-trade P&L and report recorded fees, net funding, average winning and losing trade, expectancy per trade, best/worst trade, and average holding time. Gross P&L is reconstructed by adding recorded fees and funding back to each trade's net P&L; execution slippage remains reflected in simulated fill prices. These metrics describe the simulated closed trades and do not imply future performance.
+
+
+### Account-specific maintenance-margin brackets
+
+When both `BINANCE_API_KEY` and `BINANCE_API_SECRET` are configured as server-side secrets, the backtest reads the authenticated, read-only `GET /fapi/v1/leverageBracket` endpoint and applies the returned notional tiers, maintenance ratios, cumulative maintenance amounts and leverage limits to simulated isolated positions. Credentials are never returned to the browser and this request cannot place or modify orders. The endpoint is USER_DATA and requires a signed request; use a dedicated read-only key with no trading or withdrawal permissions. If credentials are absent, the explicitly labeled flat maintenance-margin assumption remains in use. Adjusted bracket multipliers are rejected safely until their semantics are implemented. The current bracket snapshot is applied retrospectively across the historical test because historical account bracket snapshots are not available through this flow. This is still an isolated-margin estimate, not a full exchange liquidation simulator; cross margin, multi-asset collateral, fee reserves, funding-induced margin changes and intrabar event ordering remain simplified.
