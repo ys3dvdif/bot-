@@ -27,6 +27,17 @@ export type BacktestResult = {
   finalEquity: number;
   fundingPaid: number;
   liquidationCount: number;
+  performance: {
+    grossPnl: number;
+    netPnl: number;
+    feesPaid: number;
+    averageWin: number;
+    averageLoss: number;
+    expectancy: number;
+    bestTrade: number;
+    worstTrade: number;
+    averageHoldingMs: number;
+  };
 };
 
 export function runBacktest(candles: Candle[], p: StrategyParams, cfg: BacktestConfig): BacktestResult {
@@ -231,6 +242,22 @@ export function runBacktest(candles: Candle[], p: StrategyParams, cfg: BacktestC
   const grossWin = wins.reduce((s, t) => s + t.pnl, 0);
   const grossLoss = Math.abs(trades.filter((t) => t.pnl <= 0).reduce((s, t) => s + t.pnl, 0));
   const finalEquity = curve[curve.length - 1]?.equity ?? equity;
+  const netPnl = trades.reduce((sum, trade) => sum + trade.pnl, 0);
+  const feesPaid = trades.reduce((sum, trade) => sum + trade.fees, 0);
+  const grossPnl = trades.reduce((sum, trade) => sum + trade.pnl + trade.fees + (trade.fundingPaid ?? 0), 0);
+  const winningTrades = trades.filter((trade) => trade.pnl > 0);
+  const losingTrades = trades.filter((trade) => trade.pnl < 0);
+  const performance = {
+    grossPnl,
+    netPnl,
+    feesPaid,
+    averageWin: winningTrades.length ? winningTrades.reduce((sum, trade) => sum + trade.pnl, 0) / winningTrades.length : 0,
+    averageLoss: losingTrades.length ? losingTrades.reduce((sum, trade) => sum + trade.pnl, 0) / losingTrades.length : 0,
+    expectancy: trades.length ? netPnl / trades.length : 0,
+    bestTrade: trades.length ? Math.max(...trades.map((trade) => trade.pnl)) : 0,
+    worstTrade: trades.length ? Math.min(...trades.map((trade) => trade.pnl)) : 0,
+    averageHoldingMs: trades.length ? trades.reduce((sum, trade) => sum + Math.max(0, trade.closedAt - trade.openedAt), 0) / trades.length : 0,
+  };
   return {
     equity: curve,
     trades,
@@ -241,5 +268,6 @@ export function runBacktest(candles: Candle[], p: StrategyParams, cfg: BacktestC
     profitFactor: grossLoss > 0 ? grossWin / grossLoss : grossWin > 0 ? Infinity : 0,
     fundingPaid: totalFundingPaid,
     liquidationCount,
+    performance,
   };
 }
