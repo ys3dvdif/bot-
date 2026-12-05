@@ -3,6 +3,7 @@ import { z } from "zod";
 import { credentialStatus, createPaperAdapter } from "./exchange.server";
 import { runBacktest } from "./trading/backtest";
 import { DEFAULT_STRATEGY, type Timeframe } from "./trading/types";
+import { fetchTheTrueTradeContracts, fetchTheTrueTradeOrderBook } from "./trading/thetruetrade";
 
 export const getCredentialStatus = createServerFn({ method: "GET" }).handler(async () => credentialStatus());
 
@@ -89,5 +90,42 @@ export const analyzeSignal = createServerFn({ method: "POST" })
     } catch (e) {
       console.error("AI analysis failed", e instanceof GatewayError ? e.code : e);
       return { ok: false as const, text: "AI analysis is unavailable right now. The deterministic signal and risk rules still apply.", aiScore: null };
+    }
+  });
+
+/** Public TheTrueTrade market discovery. Read-only; no credentials or trading permissions. */
+export const getTheTrueTradeMarkets = createServerFn({ method: "GET" }).handler(async () => {
+  try {
+    const markets = await fetchTheTrueTradeContracts();
+    return { ok: true as const, source: "TheTrueTrade", fetchedAt: Date.now(), markets };
+  } catch (error) {
+    return {
+      ok: false as const,
+      source: "TheTrueTrade",
+      fetchedAt: Date.now(),
+      markets: [],
+      error: error instanceof Error ? error.message : "Market data is unavailable",
+    };
+  }
+});
+
+/** Public TheTrueTrade order-book snapshot. Strictly read-only. */
+export const getTheTrueTradeOrderBook = createServerFn({ method: "GET" })
+  .inputValidator((d) => z.object({
+    tickerId: z.string().regex(/^[A-Z0-9]+-PERP$/),
+  }).parse(d))
+  .handler(async ({ data }) => {
+    try {
+      return {
+        ok: true as const,
+        source: "TheTrueTrade",
+        book: await fetchTheTrueTradeOrderBook(data.tickerId),
+      };
+    } catch (error) {
+      return {
+        ok: false as const,
+        source: "TheTrueTrade",
+        error: error instanceof Error ? error.message : "Order-book data is unavailable",
+      };
     }
   });
