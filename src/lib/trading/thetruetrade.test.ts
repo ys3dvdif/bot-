@@ -1,0 +1,99 @@
+import { describe, expect, it, vi } from "vitest";
+import { fetchTheTrueTradeContracts, fetchTheTrueTradeOrderBook } from "./thetruetrade";
+
+function jsonResponse(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+describe("TheTrueTrade public market data", () => {
+  it("parses active perpetual contract summaries", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse([{
+      ticker_id: "BTCUSDT-PERP",
+      base_currency: "BTC",
+      target_currency: "USDT",
+      last_price: "65000",
+      bid: "64999",
+      ask: "65001",
+      high: "66000",
+      low: "64000",
+      base_volume: "1200",
+      target_volume: "78000000",
+      open_interest: "500",
+      funding_rate: "0.0001",
+      product_type: "Perpetual",
+    }]));
+    const markets = await fetchTheTrueTradeContracts(fetcher);
+    expect(markets).toHaveLength(1);
+    expect(markets[0]).toMatchObject({
+      tickerId: "BTCUSDT-PERP",
+      lastPrice: 65000,
+      fundingRate: 0.0001,
+      quoteVolume: 78_000_000,
+    });
+    expect(fetcher).toHaveBeenCalledWith(
+      "https://apiv2.thetruetrade.io/futures/coingecko/contracts",
+      expect.objectContaining({ method: "GET" }),
+    );
+  });
+
+  it("rejects malformed contract identifiers and numeric fields", async () => {
+    const badTicker = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse([{
+      ticker_id: "../BTC-PERP",
+      base_currency: "BTC",
+      target_currency: "USDT",
+      last_price: "10",
+    }]));
+    await expect(fetchTheTrueTradeContracts(badTicker)).rejects.toThrow("invalid contract identifier");
+
+    const badPrice = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse([{
+      ticker_id: "BTCUSDT-PERP",
+      base_currency: "BTC",
+      target_currency: "USDT",
+      last_price: "NaN",
+    }]));
+    await expect(fetchTheTrueTradeContracts(badPrice)).rejects.toThrow("invalid last price");
+  });
+
+  it("parses an order book and calculates spread", async () => {
+    const now = 1_800_000_000_000;
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
+      ticker_id: "BTCUSDT-PERP",
+      timestamp: now,
+      bids: [["65000", "1.2"], ["64999", "0.8"]],
+      asks: [["65010", "0.7"], ["65011", "1.1"]],
+    }));
+    const book = await fetchTheTrueTradeOrderBook("BTCUSDT-PERP", fetcher, now);
+    expect(book.spread).toBe(10);
+    expect(book.spreadPct).toBeCloseTo((10 / 65010) * 100);
+    expect(book.bids[0]).toEqual({ price: 65000, amount: 1.2 });
+  });
+
+  it("rejects stale, crossed, and untrusted ticker responses", async () => {
+    const now = 1_800_000_000_000;
+    const stale = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
+      ticker_id: "BTCUSDT-PERP",
+      timestamp: now - 6 * 60_000,
+      bids: [["65000", "1"]],
+      asks: [["65010", "1"]],
+    }));
+    await expect(fetchTheTrueTradeOrderBook("BTCUSDT-PERP", stale, now)).rejects.toThrow("stale");
+
+    const crossed = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
+      ticker_id: "BTCUSDT-PERP",
+      timestamp: now,
+      bids: [["65010", "1"]],
+      asks: [["65000", "1"]],
+    }));
+    await expect(fetchTheTrueTradeOrderBook("BTCUSDT-PERP", crossed, now)).rejects.toThrow("crossed");
+
+    await expect(fetchTheTrueTradeOrderBook("../BTC-PERP", crossed, now)).rejects.toThrow("Invalid ticker");
+  });
+
+  it("surfaces temporary upstream unavailability without returning fake data", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ message: "warming" }, 503));
+    await expect(fetchTheTrueTradeContracts(fetcher)).rejects.toThrow("temporarily unavailable");
+  });
+});
