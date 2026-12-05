@@ -69,7 +69,7 @@ describe("risk engine", () => {
   it("rejects live orders until live trading is explicitly configured", () => {
     const result = checkOrder(order, DEFAULT_RISK, { ...context, mode: "live" });
     expect(result.allowed).toBe(false);
-    expect(result.violations).toContain("Live trading is not configured");
+    expect(result.violations).toContain("Live order execution is not implemented; paper mode only");
   });
 
   it("calculates protective stop levels for both sides", () => {
