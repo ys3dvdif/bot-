@@ -143,7 +143,7 @@ describe("backtest validation and risk-based sizing", () => {
   it("prioritizes a simplified liquidation threshold over a stop touched in the same candle", () => {
     mockedEvaluate.mockReturnValueOnce(longSignal).mockReturnValue(noSignal);
     const liquidationCandles = candles.map((c) => ({ ...c }));
-    liquidationCandles[105]!.l = 89;
+    liquidationCandles[107]!.l = 89;
     const result = runBacktest(liquidationCandles, DEFAULT_STRATEGY, {
       initialCapital: 10_000, positionPct: 100, leverage: 10,
       feePct: 0.04, slippagePct: 0, maintenanceMarginPct: 0.5,
