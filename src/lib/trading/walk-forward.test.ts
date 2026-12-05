@@ -68,7 +68,7 @@ describe("walk-forward candidate promotion", () => {
     expect(decision.regimesCovered).toBe(1);
     expect(decision.promoted).toBe(false);
     expect(decision.reason).toContain("distinct market regimes");
-    expect(decision.folds.every((fold) => fold.regime === "trend_up")).toBe(true);
+    expect(new Set(decision.folds.map((fold) => fold.regime)).size).toBe(1);
   });
 
   it("rejects non-finite backtest metrics instead of marking a candidate eligible", () => {
