@@ -1,0 +1,119 @@
+import { runBacktest, type BacktestConfig, type BacktestResult } from "./backtest";
+import type { Candle, StrategyParams } from "./types";
+
+export type StrategyCandidate = { id: string; params: StrategyParams };
+export type WalkForwardConfig = {
+  folds?: number;
+  testFraction?: number;
+  minimumTradesPerFold?: number;
+  minimumReturnImprovementPct?: number;
+  maximumDrawdownPct?: number;
+};
+export type CandidateFold = {
+  index: number;
+  startAt: number;
+  endAt: number;
+  baseline: Pick<BacktestResult, "totalReturnPct" | "maxDrawdownPct" | "performance" | "trades">;
+  candidate: Pick<BacktestResult, "totalReturnPct" | "maxDrawdownPct" | "performance" | "trades">;
+};
+export type CandidateEvaluation = {
+  candidateId: string;
+  eligible: boolean;
+  promoted: boolean;
+  reason: string;
+  folds: CandidateFold[];
+  totalTrades: number;
+  medianReturnImprovementPct: number;
+  worstDrawdownPct: number;
+};
+
+/**
+ * Compare a proposed strategy with the current baseline on multiple
+ * chronological out-of-sample windows. No parameters are fitted here:
+ * this is a promotion gate, not an optimizer. Each fold is closed at its
+ * own end timestamp, and trades cannot start before that fold's test window.
+ */
+export function evaluateStrategyCandidate(
+  candles: Candle[],
+  baseline: StrategyParams,
+  candidate: StrategyCandidate,
+  backtestConfig: BacktestConfig,
+  options: WalkForwardConfig = {},
+): CandidateEvaluation {
+  const folds = options.folds ?? 3;
+  const testFraction = options.testFraction ?? 0.2;
+  const minimumTradesPerFold = options.minimumTradesPerFold ?? 3;
+  const minimumReturnImprovementPct = options.minimumReturnImprovementPct ?? 0.1;
+  const maximumDrawdownPct = options.maximumDrawdownPct ?? 15;
+
+  if (!Array.isArray(candles) || candles.length < 100) throw new RangeError("At least 100 ordered candles are required");
+  if (!candidate || typeof candidate.id !== "string" || !candidate.id.trim()) throw new TypeError("Candidate id is required");
+  if (!Number.isInteger(folds) || folds < 2 || folds > 10) throw new RangeError("Folds must be an integer between 2 and 10");
+  if (!Number.isFinite(testFraction) || testFraction < 0.1 || testFraction > 0.4) throw new RangeError("Test fraction must be between 0.1 and 0.4");
+  if (!Number.isInteger(minimumTradesPerFold) || minimumTradesPerFold < 1) throw new RangeError("Minimum trades per fold must be positive");
+  if (![minimumReturnImprovementPct, maximumDrawdownPct].every(Number.isFinite) || minimumReturnImprovementPct < 0 || maximumDrawdownPct <= 0) {
+    throw new RangeError("Promotion thresholds must be finite and non-negative");
+  }
+  for (let i = 0; i < candles.length; i++) {
+    const c = candles[i]!;
+    if (![c.t, c.o, c.h, c.l, c.c, c.v].every(Number.isFinite) || c.t < 0 || c.o <= 0 || c.h < Math.max(c.o, c.c, c.l) || c.l > Math.min(c.o, c.c, c.h) || c.c <= 0 || c.v < 0 || (i > 0 && c.t <= candles[i - 1]!.t)) {
+      throw new RangeError("Candles must be valid and strictly chronological");
+    }
+  }
+
+  const testSize = Math.floor(candles.length * testFraction / folds);
+  if (testSize < 10) throw new RangeError("Each out-of-sample fold must contain at least 10 candles");
+  const results: CandidateFold[] = [];
+  const improvements: number[] = [];
+  let totalTrades = 0;
+  let worstDrawdownPct = 0;
+  let enoughTradesEveryFold = true;
+
+  for (let fold = 0; fold < folds; fold++) {
+    const endIndex = candles.length - (folds - fold - 1) * testSize;
+    const startIndex = endIndex - testSize;
+    const testStartAt = candles[startIndex]!.t;
+    const window = candles.slice(0, endIndex);
+    const baselineResult = runBacktest(window, baseline, { ...backtestConfig, tradeStartAt: testStartAt });
+    const candidateResult = runBacktest(window, candidate.params, { ...backtestConfig, tradeStartAt: testStartAt });
+    const baselineMetrics = {
+      totalReturnPct: baselineResult.totalReturnPct,
+      maxDrawdownPct: baselineResult.maxDrawdownPct,
+      performance: baselineResult.performance,
+      trades: baselineResult.trades,
+    };
+    const candidateMetrics = {
+      totalReturnPct: candidateResult.totalReturnPct,
+      maxDrawdownPct: candidateResult.maxDrawdownPct,
+      performance: candidateResult.performance,
+      trades: candidateResult.trades,
+    };
+    results.push({ index: fold + 1, startAt: testStartAt, endAt: candles[endIndex - 1]!.t, baseline: baselineMetrics, candidate: candidateMetrics });
+    improvements.push(candidateResult.totalReturnPct - baselineResult.totalReturnPct);
+    totalTrades += candidateResult.trades.length;
+    worstDrawdownPct = Math.max(worstDrawdownPct, candidateResult.maxDrawdownPct);
+    if (candidateResult.trades.length < minimumTradesPerFold) enoughTradesEveryFold = false;
+  }
+
+  const sorted = [...improvements].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  const medianReturnImprovementPct = sorted.length % 2
+    ? sorted[middle]!
+    : (sorted[middle - 1]! + sorted[middle]!) / 2;
+  const candidateExpectancy = results.reduce((sum, fold) => sum + fold.candidate.performance.expectancy, 0) / results.length;
+  const baselineExpectancy = results.reduce((sum, fold) => sum + fold.baseline.performance.expectancy, 0) / results.length;
+  const eligible = enoughTradesEveryFold && worstDrawdownPct <= maximumDrawdownPct &&
+    Number.isFinite(candidateExpectancy) && Number.isFinite(baselineExpectancy);
+  const promoted = eligible && medianReturnImprovementPct >= minimumReturnImprovementPct &&
+    candidateExpectancy > baselineExpectancy;
+  const reason = !enoughTradesEveryFold
+    ? "Rejected: insufficient candidate trades in at least one out-of-sample fold"
+    : worstDrawdownPct > maximumDrawdownPct
+      ? "Rejected: candidate exceeds the maximum out-of-sample drawdown"
+      : !eligible
+        ? "Rejected: invalid out-of-sample metrics"
+        : !promoted
+          ? "Not promoted: candidate did not beat baseline return and expectancy gates"
+          : "Passed all out-of-sample promotion gates; eligible for paper-only trial";
+  return { candidateId: candidate.id, eligible, promoted, reason, folds: results, totalTrades, medianReturnImprovementPct, worstDrawdownPct };
+}
