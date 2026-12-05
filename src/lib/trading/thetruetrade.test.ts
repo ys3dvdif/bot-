@@ -104,12 +104,21 @@ describe("TheTrueTrade public market data", () => {
     await expect(fetchTheTrueTradeOrderBook("../BTC-PERP", crossed, now)).rejects.toThrow("Invalid TheTrueTrade ticker identifier");
   });
 
-  it("rejects an inverted best quote and preserves retry-after guidance", async () => {
-    const inverted = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse([{
-      ticker_id: "BTCUSDT-PERP", base_currency: "BTC", target_currency: "USDT",
-      last_price: "65000", bid: "65010", ask: "65000",
-    }]));
-    await expect(fetchTheTrueTradeContracts(inverted)).rejects.toThrow("invalid bid/ask spread");
+  it("suppresses a crossed contract quote without hiding the rest of the feed", async () => {
+    const inverted = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse([
+      {
+        ticker_id: "BTCUSDT-PERP", base_currency: "BTC", target_currency: "USDT",
+        last_price: "65000", bid: "65010", ask: "65000",
+      },
+      {
+        ticker_id: "ETHUSDT-PERP", base_currency: "ETH", target_currency: "USDT",
+        last_price: "3200", bid: "3199", ask: "3201",
+      },
+    ]));
+    const markets = await fetchTheTrueTradeContracts(inverted);
+    expect(markets).toHaveLength(2);
+    expect(markets[0]).toMatchObject({ tickerId: "BTCUSDT-PERP", lastPrice: 65000, bid: null, ask: null });
+    expect(markets[1]).toMatchObject({ tickerId: "ETHUSDT-PERP", bid: 3199, ask: 3201 });
 
     const unavailable = vi.fn<typeof fetch>().mockResolvedValue(new Response("{}", {
       status: 503, headers: { "Retry-After": "15" },
