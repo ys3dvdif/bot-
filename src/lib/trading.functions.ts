@@ -5,6 +5,7 @@ import { runBacktest } from "./trading/backtest";
 import { DEFAULT_STRATEGY, TIMEFRAME_MS, type Timeframe } from "./trading/types";
 import { evaluate } from "./trading/strategy";
 import { analyzeMarketStructure } from "./trading/market-structure";
+import { analyzePriceAction } from "./trading/price-action";
 import { fetchTheTrueTradeContracts, fetchTheTrueTradeOrderBook } from "./trading/thetruetrade";
 import { fetchBinanceUsdMFuturesCandles } from "./trading/binance-futures";
 import { fetchPreferredQuote } from "./trading/quote-source";
@@ -106,6 +107,7 @@ export const getMultiTimeframeSignal = createServerFn({ method: "POST" })
       : [];
     const signal = evaluate(primary, { ...DEFAULT_STRATEGY, ...data.strategy }, higher);
     const marketStructure = analyzeMarketStructure(primary);
+    const priceAction = analyzePriceAction(primary);
     return {
       ok: true as const,
       source: "Binance USD-M Futures",
@@ -117,6 +119,7 @@ export const getMultiTimeframeSignal = createServerFn({ method: "POST" })
       higherTimeframeCandleCount: higher.length,
       signal,
       marketStructure,
+      priceAction,
       noTrade: signal.side === "none",
     };
   });
