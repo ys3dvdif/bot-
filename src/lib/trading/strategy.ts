@@ -86,7 +86,7 @@ export function evaluate(candles: Candle[], p: StrategyParams, higherTimeframeCa
   const hf = ema(hc, p.emaFast)[hc.length - 1];
   const hs = ema(hc, p.emaSlow)[hc.length - 1];
   const htfTrend: Signal["htfTrend"] = hf == null || hs == null ? "flat" : hf > hs ? "up" : "down";
-  reasons.push(`Higher timeframe (${p.htfMultiplier}x) trend: ${htfTrend}`);
+  reasons.push(higherTimeframeCandles === undefined ? `Higher timeframe (${p.htfMultiplier}x) trend: ${htfTrend}` : `Independent higher-timeframe trend: ${htfTrend}`);
 
   const norm = weight ? vote / weight : 0;
   const direction = norm >= 0 ? "long" : "short";
