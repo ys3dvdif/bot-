@@ -4,7 +4,7 @@ import { addStrategyCandidate, completePaperTrial, createStrategyRegistry, obser
 import type { CandidateEvaluation } from "./walk-forward";
 
 const pass = (candidateId: string): CandidateEvaluation => ({
-  candidateId, eligible: true, promoted: true, reason: "passed", totalTrades: 12, medianReturnImprovementPct: 1, worstDrawdownPct: 4,
+  candidateId, eligible: true, promoted: true, reason: "passed", totalTrades: 12, medianReturnImprovementPct: 1, worstDrawdownPct: 4, positiveReturnFolds: 3, worstFoldReturnImprovementPct: 1,
   folds: [1, 2, 3].map((index) => ({ index, startAt: index * 100, endAt: index * 200,
     baseline: { totalReturnPct: 1, maxDrawdownPct: 3, performance: { expectancy: 1 }, trades: [{ id: "b" } as never] },
     candidate: { totalReturnPct: 2, maxDrawdownPct: 4, performance: { expectancy: 2 }, trades: [{ id: "c" } as never] } })),
