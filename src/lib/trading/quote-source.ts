@@ -34,8 +34,8 @@ export async function fetchPreferredQuote(
   if (!contracts.some((contract) => contract.tickerId === tickerId)) {
     throw new Error(`TheTrueTrade contract ${tickerId} is not listed`);
   }
-  const book = await fetchTheTrueTradeOrderBook(tickerId, fetcher, (options.now ?? Date.now)());
   const now = (options.now ?? Date.now)();
+  const book = await fetchTheTrueTradeOrderBook(tickerId, fetcher, now);
   const ageMs = now - book.timestamp;
   if (ageMs < 0 || ageMs > MAX_QUOTE_AGE_MS) {
     throw new Error("TheTrueTrade quote is older than the 30-second execution-reference limit");
