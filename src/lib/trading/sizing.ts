@@ -81,7 +81,7 @@ export function calculatePositionSize(input: PositionSizingInput): PositionSizin
 
   const stopDistance = Math.abs(entryPrice - stopPrice);
   const riskBudget = equity * (riskPct / 100);
-  const maxNotional = equity * (maxPositionPct / 100);
+  const maxNotional = equity * (maxPositionPct / 100) * leverage;
   const riskBasedQty = riskBudget / stopDistance;
   const maxNotionalQty = maxNotional / entryPrice;
   const uncappedQty = Math.min(riskBasedQty, maxNotionalQty);
