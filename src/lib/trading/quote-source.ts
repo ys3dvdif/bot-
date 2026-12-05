@@ -28,6 +28,7 @@ export async function fetchPreferredQuote(
 ): Promise<PreferredQuote> {
   if (!/^[A-Z0-9]{2,20}\/[A-Z0-9]{2,10}$/.test(symbol)) throw new Error("Invalid quote symbol");
   const side = options.side ?? "buy";
+  if (side !== "buy" && side !== "sell") throw new Error("Invalid quote side");
   const tickerId = `${symbol.replace("/", "")}-PERP`;
   const fetcher = options.theTrueTradeFetcher ?? fetch;
   const contracts = await fetchTheTrueTradeContracts(fetcher);
