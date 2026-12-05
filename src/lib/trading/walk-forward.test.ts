@@ -15,7 +15,7 @@ describe("walk-forward candidate promotion", () => {
   it("promotes only when candidate beats baseline return and expectancy with sufficient trades", () => {
     mockedRun.mockImplementation((_candles, params) => params.minScore === 60 ? result(1, 3, 2) : result(2, 4, 3));
     const candidate: StrategyParams = { ...DEFAULT_STRATEGY, minScore: 65 };
-    const decision = evaluateStrategyCandidate(candles, DEFAULT_STRATEGY, { id: "candidate-a", params: candidate }, config);
+    const decision = evaluateStrategyCandidate(candles, DEFAULT_STRATEGY, { id: "candidate-a", params: candidate }, config, { minimumDistinctRegimes: 1 });
     expect(decision.promoted).toBe(true);
     expect(decision.folds).toHaveLength(3);
     expect(decision.positiveReturnFolds).toBe(3);
@@ -43,7 +43,7 @@ describe("walk-forward candidate promotion", () => {
       call++;
       return call % 2 === 1 ? result(2, 4, 3) : result(0.5, 4, 3);
     });
-    const decision = evaluateStrategyCandidate(candles, DEFAULT_STRATEGY, { id: "candidate-inconsistent", params: { ...DEFAULT_STRATEGY, minScore: 65 } }, config, { minimumPositiveReturnFolds: 3 });
+    const decision = evaluateStrategyCandidate(candles, DEFAULT_STRATEGY, { id: "candidate-inconsistent", params: { ...DEFAULT_STRATEGY, minScore: 65 } }, config, { minimumPositiveReturnFolds: 3, minimumDistinctRegimes: 1 });
     expect(decision.promoted).toBe(false);
     expect(decision.positiveReturnFolds).toBe(2);
     expect(decision.reason).toContain("consistency");
@@ -56,10 +56,19 @@ describe("walk-forward candidate promotion", () => {
       call++;
       return call === 1 ? result(2, 4, 3) : call === 2 ? result(0, 4, 3) : result(-8, 4, 3);
     });
-    const decision = evaluateStrategyCandidate(candles, DEFAULT_STRATEGY, { id: "candidate-weak-fold", params: { ...DEFAULT_STRATEGY, minScore: 65 } }, config, { minimumPositiveReturnFolds: 1 });
+    const decision = evaluateStrategyCandidate(candles, DEFAULT_STRATEGY, { id: "candidate-weak-fold", params: { ...DEFAULT_STRATEGY, minScore: 65 } }, config, { minimumPositiveReturnFolds: 1, minimumDistinctRegimes: 1 });
     expect(decision.promoted).toBe(false);
     expect(decision.worstFoldReturnImprovementPct).toBe(-9);
     expect(decision.reason).toContain("weakest fold");
+  });
+
+  it("blocks promotion when the historical sample lacks distinct market regimes", () => {
+    mockedRun.mockImplementation((_candles, params) => params.minScore === 60 ? result(1, 3, 2) : result(2, 4, 3));
+    const decision = evaluateStrategyCandidate(candles, DEFAULT_STRATEGY, { id: "candidate-one-regime", params: { ...DEFAULT_STRATEGY, minScore: 65 } }, config, { minimumDistinctRegimes: 2 });
+    expect(decision.regimesCovered).toBe(1);
+    expect(decision.promoted).toBe(false);
+    expect(decision.reason).toContain("distinct market regimes");
+    expect(decision.folds.every((fold) => fold.regime === "trend_up")).toBe(true);
   });
 
   it("rejects non-finite backtest metrics instead of marking a candidate eligible", () => {
