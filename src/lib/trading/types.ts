@@ -57,6 +57,7 @@ export type RiskSettings = {
   stopLossPct: number;
   takeProfitPct: number;
   maxPositionPct: number; // max notional per position as % of equity
+  maxRiskPerTradePct: number; // maximum planned loss at stop as % of equity
   maxDailyLossPct: number;
   maxLeverage: number;
   cooldownMinutes: number;
@@ -69,6 +70,7 @@ export const DEFAULT_RISK: RiskSettings = {
   stopLossPct: 2,
   takeProfitPct: 4,
   maxPositionPct: 10,
+  maxRiskPerTradePct: 1,
   maxDailyLossPct: 3,
   maxLeverage: 3,
   cooldownMinutes: 15,
