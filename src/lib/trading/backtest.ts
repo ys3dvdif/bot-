@@ -1,6 +1,7 @@
 import { evaluate } from "./strategy";
 import type { Candle, Side, StrategyParams, Trade } from "./types";
 import { calculatePositionSize } from "./sizing";
+import { calculateTieredLiquidationPrice, validateMaintenanceMarginTiers, type MaintenanceMarginTier } from "./margin";
 
 export type BacktestConfig = {
   initialCapital: number;
@@ -15,6 +16,7 @@ export type BacktestConfig = {
   liquidationFeePct?: number; // extra liquidation fee per side; defaults to trading fee
   fundingEvents?: { fundingTime: number; fundingRate: number; markPrice: number }[];
   markPriceCandles?: Candle[]; // aligned historical mark OHLC for liquidation triggers
+  maintenanceMarginTiers?: MaintenanceMarginTier[]; // current account bracket schedule; not historical bracket snapshots
 };
 
 export type BacktestResult = {
@@ -27,6 +29,7 @@ export type BacktestResult = {
   finalEquity: number;
   fundingPaid: number;
   liquidationCount: number;
+  marginModel: "account-brackets-current" | "flat-maintenance-assumption";
   performance: {
     grossPnl: number;
     netPnl: number;
@@ -67,6 +70,7 @@ export function runBacktest(candles: Candle[], p: StrategyParams, cfg: BacktestC
   if (Math.abs(fundingRatePct) > 5) throw new RangeError("Funding rate per 8 hours must be between -5% and 5%");
   if (maintenanceMarginPct < 0 || maintenanceMarginPct >= 100 / cfg.leverage) throw new RangeError("Maintenance margin must be below the initial margin implied by leverage");
   if (liquidationFeePct < 0 || liquidationFeePct >= 100) throw new RangeError("Liquidation fee percentage must be between 0 and 100");
+  if (cfg.maintenanceMarginTiers) validateMaintenanceMarginTiers(cfg.maintenanceMarginTiers);
   if (cfg.markPriceCandles) {
     if (cfg.markPriceCandles.length !== candles.length || cfg.markPriceCandles.some((c, i) =>
       c.t !== candles[i]!.t ||
@@ -186,10 +190,14 @@ export function runBacktest(candles: Candle[], p: StrategyParams, cfg: BacktestC
         const notional = sizing.notional;
         const entryFee = notional * fee;
         equity -= entryFee;
+        const bracketLiquidation = cfg.maintenanceMarginTiers
+          ? calculateTieredLiquidationPrice({ side: sig.side, entryPrice: entry, quantity: qty, leverage: cfg.leverage, tiers: cfg.maintenanceMarginTiers })
+          : null;
+        if (cfg.maintenanceMarginTiers && !bracketLiquidation) continue;
         const maintenanceRate = maintenanceMarginPct / 100;
-        const liquidationPrice = sig.side === "long"
+        const liquidationPrice = bracketLiquidation?.price ?? (sig.side === "long"
           ? entry * (1 - 1 / cfg.leverage + maintenanceRate)
-          : entry * (1 + 1 / cfg.leverage - maintenanceRate);
+          : entry * (1 + 1 / cfg.leverage - maintenanceRate));
         const nextFundingAt = (Math.floor(c.t / (8 * 60 * 60 * 1000)) + 1) * 8 * 60 * 60 * 1000;
         pos = { side: sig.side, qty, entry, stop: sig.stop, tp: sig.takeProfit, openedAt: c.t, fees: entryFee, fundingPaid: 0, nextFundingAt, liquidationPrice };
       }
@@ -269,5 +277,6 @@ export function runBacktest(candles: Candle[], p: StrategyParams, cfg: BacktestC
     fundingPaid: totalFundingPaid,
     liquidationCount,
     performance,
+    marginModel: cfg.maintenanceMarginTiers ? "account-brackets-current" : "flat-maintenance-assumption",
   };
 }
