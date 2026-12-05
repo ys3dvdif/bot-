@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { generateCandles, nextCandle, rng, SYMBOLS } from "./market";
-import { checkOrder, defaultStops } from "./risk";
+import { checkOrder, defaultStops, PAPER_TAKER_FEE_RATE } from "./risk";
 import { calculatePositionSize } from "./sizing";
 import { rollDailyRiskBaseline } from "./daily-risk";
 import { evaluate } from "./strategy";
@@ -102,7 +102,7 @@ function alert(s: State, level: Alert["level"], text: string): State {
   return { ...s, alerts: [{ id: logSeq++, t: s.now, level, text }, ...s.alerts].slice(0, 50) };
 }
 
-const FEE = 0.0004;
+const FEE = PAPER_TAKER_FEE_RATE;
 
 function closePos(s: State, id: string, reason: string, at?: number): State {
   const p = s.positions.find((x) => x.id === id);
