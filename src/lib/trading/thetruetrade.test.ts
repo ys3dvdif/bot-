@@ -74,13 +74,14 @@ describe("TheTrueTrade public market data", () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
       ticker_id: "BTCUSDT-PERP",
       timestamp: now,
-      bids: [["65000", "1.2"], ["64999", "0.8"]],
-      asks: [["65010", "0.7"], ["65011", "1.1"]],
+      bids: [["64999", "0.8"], ["65000", "1.2"]],
+      asks: [["65011", "1.1"], ["65010", "0.7"]],
     }));
     const book = await fetchTheTrueTradeOrderBook("BTCUSDT-PERP", fetcher, now);
     expect(book.spread).toBe(10);
     expect(book.spreadPct).toBeCloseTo((10 / 65010) * 100);
     expect(book.bids[0]).toEqual({ price: 65000, amount: 1.2 });
+    expect(book.asks[0]).toEqual({ price: 65010, amount: 0.7 });
   });
 
   it("rejects stale, crossed, and untrusted ticker responses", async () => {
