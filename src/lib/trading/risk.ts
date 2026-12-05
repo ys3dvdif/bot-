@@ -49,6 +49,7 @@ export function checkOrder(o: OrderRequest, s: RiskSettings, ctx: RiskContext): 
     [s.stopLossPct, "Stop-loss percentage"],
     [s.takeProfitPct, "Take-profit percentage"],
     [s.maxPositionPct, "Maximum position percentage"],
+    [s.maxRiskPerTradePct, "Maximum risk per trade"],
     [s.maxDailyLossPct, "Maximum daily loss percentage"],
     [s.maxLeverage, "Maximum leverage"],
     [s.cooldownMinutes, "Cooldown minutes"],
@@ -60,6 +61,7 @@ export function checkOrder(o: OrderRequest, s: RiskSettings, ctx: RiskContext): 
   if (isFiniteNumber(s.stopLossPct) && (s.stopLossPct <= 0 || s.stopLossPct >= 100)) add("Stop-loss percentage must be greater than 0 and below 100");
   if (isFiniteNumber(s.takeProfitPct) && (s.takeProfitPct <= 0 || s.takeProfitPct >= 100)) add("Take-profit percentage must be greater than 0 and below 100");
   if (isFiniteNumber(s.maxPositionPct) && (s.maxPositionPct <= 0 || s.maxPositionPct > 100)) add("Maximum position percentage must be greater than 0 and no more than 100");
+  if (isFiniteNumber(s.maxRiskPerTradePct) && (s.maxRiskPerTradePct <= 0 || s.maxRiskPerTradePct > 100)) add("Maximum risk per trade must be greater than 0 and no more than 100");
   if (isFiniteNumber(s.maxDailyLossPct) && (s.maxDailyLossPct <= 0 || s.maxDailyLossPct > 100)) add("Maximum daily loss percentage must be greater than 0 and no more than 100");
   if (isFiniteNumber(s.maxLeverage) && s.maxLeverage < 1) add("Maximum leverage must be at least 1x");
   if (isFiniteNumber(s.cooldownMinutes) && s.cooldownMinutes < 0) add("Cooldown minutes cannot be negative");
@@ -106,7 +108,23 @@ export function checkOrder(o: OrderRequest, s: RiskSettings, ctx: RiskContext): 
     if (!Number.isFinite(notional) || !Number.isFinite(maxNotional)) {
       add("Position value calculation is invalid");
     } else if (notional > maxNotional + 1e-9) {
-      add(`Position size $${notional.toFixed(2)} exceeds max $${maxNotional.toFixed(2)} (${s.maxPositionPct}% of equity)`);
+      add(`Position size ${notional.toFixed(2)} exceeds max ${maxNotional.toFixed(2)} (${s.maxPositionPct}% of equity)`);
+    }
+  }
+
+  if (
+    isFiniteNumber(o.qty) && o.qty > 0 &&
+    isFiniteNumber(o.price) && o.price > 0 &&
+    isFiniteNumber(o.stopLoss) && o.stopLoss > 0 &&
+    isFiniteNumber(ctx.equity) && ctx.equity > 0 &&
+    isFiniteNumber(s.maxRiskPerTradePct) && s.maxRiskPerTradePct > 0
+  ) {
+    const plannedRisk = o.qty * Math.abs(o.price - o.stopLoss);
+    const maxRisk = (ctx.equity * s.maxRiskPerTradePct) / 100;
+    if (!Number.isFinite(plannedRisk) || !Number.isFinite(maxRisk)) {
+      add("Planned trade risk calculation is invalid");
+    } else if (plannedRisk > maxRisk + 1e-9) {
+      add(`Planned stop risk ${plannedRisk.toFixed(2)} exceeds max ${maxRisk.toFixed(2)} (${s.maxRiskPerTradePct}% of equity)`);
     }
   }
 
