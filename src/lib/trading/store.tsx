@@ -138,8 +138,6 @@ function place(s: State, req: OrderRequest, source: string): State {
   return log(next, "order_response", `Paper fill ${id}`, { id, status: "filled", average: req.price });
 }
 
-const MAX_RISK_PER_TRADE_PCT = 1;
-
 function sizeFor(s: State, price: number, side: Side, stopPrice: number | null) {
   if (stopPrice == null) return 0;
   const result = calculatePositionSize({
@@ -147,7 +145,7 @@ function sizeFor(s: State, price: number, side: Side, stopPrice: number | null) 
     entryPrice: price,
     stopPrice,
     side,
-    riskPct: MAX_RISK_PER_TRADE_PCT,
+    riskPct: s.risk.maxRiskPerTradePct,
     maxPositionPct: s.risk.maxPositionPct,
     leverage: 1,
     maxLeverage: s.risk.maxLeverage,
