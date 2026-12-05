@@ -21,6 +21,16 @@ describe("Binance USD-M historical derivatives data", () => {
     expect(String(fetcher.mock.calls[0]?.[0])).toContain("/fapi/v1/fundingRate");
   });
 
+  it("combines regular and special funding components at one settlement timestamp", async () => {
+    const fetcher = vi.fn().mockResolvedValue(response([
+      { fundingTime: 1_700_000_000_000, fundingRate: "0.0001", markPrice: "42000" },
+      { fundingTime: 1_700_000_000_000, fundingRate: "-0.00002", markPrice: "42000" },
+    ]));
+    const result = await fetchBinanceFundingHistory("BTC/USDT", 1_699_999_000_000, 1_700_000_100_000, fetcher);
+    expect(result).toHaveLength(1);
+    expect(result[0]?.fundingRate).toBeCloseTo(0.00008);
+  });
+
   it("parses mark-price OHLC and uses the requested interval", async () => {
     const fetcher = vi.fn().mockResolvedValue(response([
       [1_700_000_000_000, "100", "105", "98", "102", "0", 1_700_000_299_999, "0", 1, "0", "0", "0"],
