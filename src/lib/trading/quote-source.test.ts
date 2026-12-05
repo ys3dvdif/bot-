@@ -1,54 +1,51 @@
 import { describe, expect, it } from "vitest";
 import { fetchPreferredQuote } from "./quote-source";
 
-const response = (payload: unknown, status = 200) => new Response(JSON.stringify(payload), { status });
-const ttt = (bid: string, ask: string) => response([{
+const response = (payload: unknown, status = 200) =>
+  new Response(JSON.stringify(payload), { status });
+const contracts = () => response([{
   ticker_id: "BTCUSDT-PERP", base_currency: "BTC", target_currency: "USDT",
-  last_price: "10", bid, ask,
+  last_price: "10", bid: "9.97", ask: "9.99",
 }]);
+const book = (bids = [["9.97", "2"], ["9.96", "4"]], asks = [["9.99", "3"], ["10.01", "1"]]) =>
+  response({ ticker_id: "BTCUSDT-PERP", timestamp: 1_800_000_000_000, bids, asks });
 
-describe("best top-of-book quote selection", () => {
-  it("selects the lower ask for buys across exchanges", async () => {
+describe("TheTrueTrade-only top-of-book quote", () => {
+  it("uses the lowest ask for a buy from the TheTrueTrade order book", async () => {
+    const fetcher = async (input: RequestInfo | URL) =>
+      String(input).endsWith("/contracts") ? contracts() : book();
     const quote = await fetchPreferredQuote("BTC/USDT", {
-      side: "buy",
-      theTrueTradeFetcher: async () => ttt("9.97", "9.98"),
-      binanceFetcher: async () => response({ symbol: "BTCUSDT", bidPrice: "9.96", askPrice: "10.00" }),
-      now: () => 123,
+      side: "buy", theTrueTradeFetcher: fetcher, now: () => 123,
     });
-    expect(quote).toMatchObject({ side: "buy", price: 9.98, source: "TheTrueTrade", fetchedAt: 123, selectionRule: "best_top_of_book" });
+    expect(quote).toMatchObject({
+      side: "buy", price: 9.99, source: "TheTrueTrade",
+      tickerId: "BTCUSDT-PERP", fetchedAt: 123,
+      selectionRule: "thetruetrade_orderbook_best_level",
+    });
   });
 
-  it("selects the higher bid for sells", async () => {
+  it("uses the highest bid for a sell from TheTrueTrade", async () => {
+    const fetcher = async (input: RequestInfo | URL) =>
+      String(input).endsWith("/contracts") ? contracts() : book();
     const quote = await fetchPreferredQuote("BTC/USDT", {
-      side: "sell",
-      theTrueTradeFetcher: async () => ttt("9.97", "9.99"),
-      binanceFetcher: async () => response({ symbol: "BTCUSDT", bidPrice: "10.00", askPrice: "10.01" }),
+      side: "sell", theTrueTradeFetcher: fetcher,
     });
-    expect(quote).toMatchObject({ side: "sell", price: 10, source: "Binance USD-M Futures" });
+    expect(quote).toMatchObject({ side: "sell", price: 9.97, source: "TheTrueTrade" });
   });
 
-  it("prefers Binance when prices are equal", async () => {
-    const quote = await fetchPreferredQuote("BTC/USDT", {
-      side: "buy",
-      theTrueTradeFetcher: async () => ttt("9.9", "10"),
-      binanceFetcher: async () => response({ symbol: "BTCUSDT", bidPrice: "9.9", askPrice: "10" }),
-    });
-    expect(quote.source).toBe("Binance USD-M Futures");
-  });
-
-  it("uses the available venue when the other feed is unavailable", async () => {
-    const quote = await fetchPreferredQuote("ETH/USDT", {
-      theTrueTradeFetcher: async () => new Response("unavailable", { status: 503 }),
-      binanceFetcher: async () => response({ symbol: "ETHUSDT", bidPrice: "2499", askPrice: "2500" }),
-    });
-    expect(quote).toMatchObject({ price: 2500, source: "Binance USD-M Futures", fallbackReason: "TheTrueTrade top-of-book quote unavailable" });
-  });
-
-  it("rejects invalid symbols and fails closed when both feeds are unavailable", async () => {
-    await expect(fetchPreferredQuote("BTCUSDT")).rejects.toThrow("Invalid quote symbol");
+  it("fails closed when the TheTrueTrade contract is not listed", async () => {
     await expect(fetchPreferredQuote("BTC/USDT", {
       theTrueTradeFetcher: async () => response([]),
-      binanceFetcher: async () => response({ symbol: "ETHUSDT", bidPrice: "10", askPrice: "10" }),
-    })).rejects.toThrow("Neither TheTrueTrade nor Binance returned");
+    })).rejects.toThrow("not listed");
+  });
+
+  it("fails closed when TheTrueTrade market data is unavailable", async () => {
+    await expect(fetchPreferredQuote("BTC/USDT", {
+      theTrueTradeFetcher: async () => new Response("unavailable", { status: 503 }),
+    })).rejects.toThrow("temporarily unavailable");
+  });
+
+  it("rejects invalid symbols", async () => {
+    await expect(fetchPreferredQuote("BTCUSDT")).rejects.toThrow("Invalid quote symbol");
   });
 });
