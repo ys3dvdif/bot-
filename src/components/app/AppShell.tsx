@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, type ReactNode } from "react";
-import { Activity, BarChart3, FlaskConical, KeyRound, LayoutDashboard, ScrollText, ShieldAlert, SlidersHorizontal, OctagonX, RadioTower } from "lucide-react";
+import { Activity, BarChart3, FlaskConical, KeyRound, LayoutDashboard, ScrollText, ShieldAlert, SlidersHorizontal, OctagonX, RadioTower, GitBranch } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useTrading } from "@/lib/trading/store";
@@ -12,6 +12,7 @@ import { usd } from "./format";
 const NAV = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
   { to: "/strategy", label: "Strategy & AI", icon: SlidersHorizontal },
+  { to: "/versions", label: "Strategy Versions", icon: GitBranch },
   { to: "/risk", label: "Risk Controls", icon: ShieldAlert },
   { to: "/backtest", label: "Backtesting", icon: FlaskConical },
   { to: "/markets", label: "Live Markets", icon: RadioTower },
