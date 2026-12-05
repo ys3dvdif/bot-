@@ -29,6 +29,8 @@ export type CandidateEvaluation = {
   worstDrawdownPct: number;
   positiveReturnFolds: number;
   worstFoldReturnImprovementPct: number;
+  minimumPositiveReturnFolds: number;
+  maximumFoldUnderperformancePct: number;
 };
 
 /**
@@ -142,5 +144,5 @@ export function evaluateStrategyCandidate(
             : !promoted
           ? "Not promoted: candidate did not beat baseline return and expectancy gates"
           : "Passed all out-of-sample promotion gates; eligible for paper-only trial";
-  return { candidateId: candidate.id, eligible, promoted, reason, folds: results, totalTrades, medianReturnImprovementPct, worstDrawdownPct, positiveReturnFolds, worstFoldReturnImprovementPct };
+  return { candidateId: candidate.id, eligible, promoted, reason, folds: results, totalTrades, medianReturnImprovementPct, worstDrawdownPct, positiveReturnFolds, worstFoldReturnImprovementPct, minimumPositiveReturnFolds, maximumFoldUnderperformancePct };
 }
