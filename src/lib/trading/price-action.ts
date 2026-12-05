@@ -32,7 +32,7 @@ export function analyzePriceAction(candles: Candle[], leftBars = 2, rightBars = 
       leftBars < 1 || rightBars < 1 || leftBars > 20 || rightBars > 20) {
     return neutral("Invalid candle input or pivot settings; price-action zones blocked");
   }
-  if (candles.length < Math.max(5, leftBars + rightBars + 3)) {
+  if (candles.length < 3) {
     return neutral("Not enough closed candles to identify price-action zones");
   }
   let previousTime = -1;
