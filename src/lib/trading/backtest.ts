@@ -9,6 +9,7 @@ export type BacktestConfig = {
   feePct: number; // per side, e.g. 0.04
   slippagePct: number; // per fill
   riskPct?: number; // account equity risk budget per trade; defaults to 1%
+  tradeStartAt?: number; // do not open positions before this timestamp (for out-of-sample evaluation)
 };
 
 export type BacktestResult = {
@@ -79,7 +80,7 @@ export function runBacktest(candles: Candle[], p: StrategyParams, cfg: BacktestC
         pos = null;
       }
     }
-    if (!pos) {
+    if (!pos && c.t >= (cfg.tradeStartAt ?? Number.NEGATIVE_INFINITY)) {
       const sig = evaluate(candles.slice(Math.max(0, i - warmup * 2), i + 1), p);
       if (sig.side !== "none" && sig.stop != null && sig.takeProfit != null) {
         const entry = sig.side === "long" ? c.c * (1 + slip) : c.c * (1 - slip);
