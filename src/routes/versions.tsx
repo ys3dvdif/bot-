@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { CheckCircle2, Clock3, GitBranch, RotateCcw, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/app/Panel";
 import { useTrading } from "@/lib/trading/store";
 import { parseHistoricalCandlesCsv } from "@/lib/trading/historical-csv";
-import { evaluateStrategyCandidate } from "@/lib/trading/walk-forward";
+import { evaluateStrategyCandidate, type CandidateEvaluation } from "@/lib/trading/walk-forward";
 import type { Candle } from "@/lib/trading/types";
 import {
   appendEvaluationRun, EVALUATION_HISTORY_KEY, parseEvaluationHistory,
@@ -69,7 +69,7 @@ function Page() {
     setDataError("");
     let passed = 0;
     let rejected = 0;
-    const completedEvaluations = [];
+    const completedEvaluations: CandidateEvaluation[] = [];
     try {
       const config = { initialCapital: 10_000, positionPct: 10, leverage: 1, feePct: 0.04, slippagePct: 0.02, maintenanceMarginPct: 0.5, liquidationFeePct: 0.5 };
       for (const profile of pending) {
