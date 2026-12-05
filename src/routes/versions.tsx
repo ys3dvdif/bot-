@@ -1,8 +1,12 @@
+import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { CheckCircle2, Clock3, GitBranch, RotateCcw, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/app/Panel";
 import { useTrading } from "@/lib/trading/store";
+import { parseHistoricalCandlesCsv } from "@/lib/trading/historical-csv";
+import { evaluateStrategyCandidate } from "@/lib/trading/walk-forward";
+import type { Candle } from "@/lib/trading/types";
 
 export const Route = createFileRoute("/versions")({
   head: () => ({ meta: [
@@ -13,7 +17,12 @@ export const Route = createFileRoute("/versions")({
 });
 
 function Page() {
-  const { state, startStrategyTrial, completeStrategyTrial, generateStrategyCandidates } = useTrading();
+  const { state, startStrategyTrial, completeStrategyTrial, generateStrategyCandidates, recordStrategyEvaluation } = useTrading();
+  const [historicalCandles, setHistoricalCandles] = useState<Candle[]>([]);
+  const [dataLabel, setDataLabel] = useState("");
+  const [dataError, setDataError] = useState("");
+  const [evaluating, setEvaluating] = useState(false);
+  const [evaluationMessage, setEvaluationMessage] = useState("");
   const registry = state.strategyRegistry;
   const active = registry.profiles.find((profile) => profile.id === registry.activeProfileId);
   const trial = registry.trialProfileId
@@ -22,6 +31,45 @@ function Page() {
   const previous = registry.previousProfileId
     ? registry.profiles.find((profile) => profile.id === registry.previousProfileId)
     : undefined;
+  async function importHistoricalCsv(file?: File) {
+    setDataError("");
+    setEvaluationMessage("");
+    if (!file) return;
+    try {
+      if (file.size > 15 * 1024 * 1024) throw new Error("CSV file must be 15 MB or smaller.");
+      const parsed = parseHistoricalCandlesCsv(await file.text());
+      setHistoricalCandles(parsed);
+      setDataLabel(file.name);
+    } catch (error) {
+      setHistoricalCandles([]);
+      setDataLabel("");
+      setDataError(error instanceof Error ? error.message : "Could not read historical candle file.");
+    }
+  }
+
+  function evaluatePendingCandidates() {
+    const baseline = registry.profiles.find((profile) => profile.id === registry.activeProfileId);
+    const pending = registry.profiles.filter((profile) => profile.status === "candidate");
+    if (!baseline || !historicalCandles.length || !pending.length || trial) return;
+    setEvaluating(true);
+    setDataError("");
+    let passed = 0;
+    let rejected = 0;
+    try {
+      const config = { initialCapital: 10_000, positionPct: 10, leverage: 1, feePct: 0.04, slippagePct: 0.02, maintenanceMarginPct: 0.5, liquidationFeePct: 0.5 };
+      for (const profile of pending) {
+        const evaluation = evaluateStrategyCandidate(historicalCandles, baseline.params, { id: profile.id, params: profile.params }, config,
+          { folds: 3, testFraction: 0.3, minimumTradesPerFold: 3, minimumReturnImprovementPct: 0.1, maximumDrawdownPct: 15 });
+        recordStrategyEvaluation(profile.id, evaluation);
+        if (evaluation.promoted && evaluation.eligible) passed++; else rejected++;
+      }
+      setEvaluationMessage("Evaluation finished: " + pending.length + " candidates checked; " + passed + " passed and " + rejected + " rejected. Review each result before approving a paper trial.");
+    } catch (error) {
+      setDataError(error instanceof Error ? error.message : "Historical evaluation failed.");
+    } finally {
+      setEvaluating(false);
+    }
+  }
   const tradesInTrial = Math.max(0, state.trades.length - state.trialStartTradeCount);
   const trialPnl = state.trades.slice(0, tradesInTrial).reduce((sum, trade) => sum + trade.pnl, 0);
   const expectancy = tradesInTrial ? trialPnl / tradesInTrial : null;
@@ -58,6 +106,22 @@ function Page() {
         </div>
       </Panel>
 
+      <Panel title="Historical candidate evaluation">
+        <div className="space-y-3">
+          <p className="text-sm">Import an OHLCV CSV file containing timestamp, open, high, low, close and volume. The evaluator uses chronological walk-forward folds, transaction costs and the active profile as its baseline.</p>
+          <p className="text-xs text-muted-foreground">Use a trusted historical export. The file source is not inferred or verified by the bot. This import runs locally in your browser; it does not send the file to an exchange. At least 100 candles are required.</p>
+          <input type="file" accept=".csv,text/csv" disabled={evaluating} onChange={(event) => void importHistoricalCsv(event.currentTarget.files?.[0])} className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-2 file:text-sm file:font-medium" />
+          {dataLabel && <p className="text-xs text-muted-foreground">Loaded: {dataLabel} · {historicalCandles.length.toLocaleString()} candles · {new Date(historicalCandles[0]!.t).toLocaleString()} to {new Date(historicalCandles[historicalCandles.length - 1]!.t).toLocaleString()}</p>}
+          {dataError && <p role="alert" className="text-sm text-destructive">{dataError}</p>}
+          {evaluationMessage && <p role="status" className="text-sm text-muted-foreground">{evaluationMessage}</p>}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button onClick={evaluatePendingCandidates} disabled={!historicalCandles.length || !registry.profiles.some((profile) => profile.status === "candidate") || !!trial || evaluating}>
+              {evaluating ? "Evaluating candidates…" : "Evaluate pending candidates"}
+            </Button>
+            <span className="text-xs text-muted-foreground">3 chronological folds · minimum 3 trades per fold · 15% maximum drawdown</span>
+          </div>
+        </div>
+      </Panel>
       <Panel title="Paper trial monitor">
         {trial ? (
           <>
