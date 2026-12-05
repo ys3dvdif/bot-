@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { credentialStatus, createPaperAdapter } from "./exchange.server";
+import { credentialStatus } from "./exchange.server";
 import { runBacktest } from "./trading/backtest";
 import { DEFAULT_STRATEGY, type Timeframe } from "./trading/types";
 import { fetchTheTrueTradeContracts, fetchTheTrueTradeOrderBook } from "./trading/thetruetrade";
