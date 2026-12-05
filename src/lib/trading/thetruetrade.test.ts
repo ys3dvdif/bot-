@@ -27,7 +27,7 @@ describe("TheTrueTrade public market data", () => {
       index_name: "BTC Index",
       index_currency: "USD",
       next_funding_rate: "0.0002",
-      next_funding_rate_timestamp: 1_800_000_360_000,
+      next_funding_rate_timestamp: 1_800_000_360,
       contract_type: "perpetual",
       contract_price_currency: "USDT",
       funding_rate: "0.0001",
