@@ -24,14 +24,14 @@ describe("walk-forward candidate promotion", () => {
 
   it("refuses promotion when any fold has too few trades", () => {
     mockedRun.mockImplementation((_candles, params) => params.minScore === 60 ? result(1, 3, 2) : result(2, 4, 3, 1));
-    const decision = evaluateStrategyCandidate(candles, DEFAULT_STRATEGY, { id: "candidate-b", params: { ...DEFAULT_STRATEGY, minScore: 65 } }, config);
+    const decision = evaluateStrategyCandidate(candles, DEFAULT_STRATEGY, { id: "candidate-b", params: { ...DEFAULT_STRATEGY, minScore: 65 } }, config, { minimumDistinctRegimes: 1 });
     expect(decision.promoted).toBe(false);
     expect(decision.reason).toContain("insufficient");
   });
 
   it("rejects candidates exceeding the drawdown ceiling", () => {
     mockedRun.mockImplementation((_candles, params) => params.minScore === 60 ? result(1, 3, 2) : result(2, 18, 3));
-    const decision = evaluateStrategyCandidate(candles, DEFAULT_STRATEGY, { id: "candidate-c", params: { ...DEFAULT_STRATEGY, minScore: 65 } }, config);
+    const decision = evaluateStrategyCandidate(candles, DEFAULT_STRATEGY, { id: "candidate-c", params: { ...DEFAULT_STRATEGY, minScore: 65 } }, config, { minimumDistinctRegimes: 1 });
     expect(decision.promoted).toBe(false);
     expect(decision.reason).toContain("drawdown");
   });
