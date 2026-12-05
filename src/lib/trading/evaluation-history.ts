@@ -25,6 +25,8 @@ export type EvaluationOutcomeSummary = {
   totalTrades: number;
   medianReturnImprovementPct: number;
   worstDrawdownPct: number;
+  positiveReturnFolds: number;
+  worstFoldReturnImprovementPct: number;
   folds: EvaluationFoldSummary[];
 };
 
@@ -41,6 +43,8 @@ export type EvaluationPolicySnapshot = {
   minimumTradesPerFold: number;
   minimumReturnImprovementPct: number;
   maximumDrawdownPct: number;
+  minimumPositiveReturnFolds: number;
+  maximumFoldUnderperformancePct: number;
 };
 
 export type HistoricalEvaluationRun = {
@@ -74,14 +78,15 @@ function validRun(value: unknown): value is HistoricalEvaluationRun {
   const policy = run.policy;
   if (![policy.initialCapital, policy.positionPct, policy.leverage, policy.feePct, policy.slippagePct,
     policy.maintenanceMarginPct, policy.liquidationFeePct, policy.testFraction,
-    policy.minimumReturnImprovementPct, policy.maximumDrawdownPct].every(finite) ||
+    policy.minimumReturnImprovementPct, policy.maximumDrawdownPct, policy.maximumFoldUnderperformancePct].every(finite) ||
+      !Number.isInteger(policy.minimumPositiveReturnFolds) || policy.minimumPositiveReturnFolds < 1 || policy.minimumPositiveReturnFolds > policy.folds ||
       !Number.isInteger(policy.folds) || policy.folds < 2 || policy.folds > 10 ||
       !Number.isInteger(policy.minimumTradesPerFold) || policy.minimumTradesPerFold < 1 ||
       policy.initialCapital <= 0 || policy.positionPct <= 0 || policy.positionPct > 100 ||
       policy.leverage < 1 || policy.feePct < 0 || policy.slippagePct < 0 ||
       policy.maintenanceMarginPct < 0 || policy.liquidationFeePct < 0 ||
       policy.testFraction < 0.1 || policy.testFraction > 0.4 ||
-      policy.minimumReturnImprovementPct < 0 || policy.maximumDrawdownPct <= 0) return false;
+      policy.minimumReturnImprovementPct < 0 || policy.maximumDrawdownPct <= 0 || policy.maximumFoldUnderperformancePct < 0) return false;
 
   return run.outcomes.every((outcome) => {
     if (!outcome || typeof outcome !== "object") return false;
@@ -90,6 +95,8 @@ function validRun(value: unknown): value is HistoricalEvaluationRun {
         typeof item.eligible !== "boolean" || typeof item.promoted !== "boolean" ||
         typeof item.reason !== "string" || !Number.isInteger(item.totalTrades) ||
         !finite(item.medianReturnImprovementPct) || !finite(item.worstDrawdownPct) ||
+        !Number.isInteger(item.positiveReturnFolds) || item.positiveReturnFolds < 0 || item.positiveReturnFolds > item.folds.length ||
+        !finite(item.worstFoldReturnImprovementPct) ||
         !Array.isArray(item.folds) || item.folds.length < 2 || item.folds.length > 10) return false;
     return item.folds.every((fold) => fold && Number.isInteger(fold.index) &&
       finite(fold.startAt) && finite(fold.endAt) && fold.startAt < fold.endAt &&
@@ -122,6 +129,8 @@ export function summarizeEvaluationRun(input: {
     totalTrades: evaluation.totalTrades,
     medianReturnImprovementPct: evaluation.medianReturnImprovementPct,
     worstDrawdownPct: evaluation.worstDrawdownPct,
+    positiveReturnFolds: evaluation.positiveReturnFolds,
+    worstFoldReturnImprovementPct: evaluation.worstFoldReturnImprovementPct,
     folds: evaluation.folds.map((fold) => ({
       index: fold.index,
       startAt: fold.startAt,
