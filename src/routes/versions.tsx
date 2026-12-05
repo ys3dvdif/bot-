@@ -7,6 +7,7 @@ import { useTrading } from "@/lib/trading/store";
 import { parseHistoricalCandlesCsv } from "@/lib/trading/historical-csv";
 import { evaluateStrategyCandidate, type CandidateEvaluation } from "@/lib/trading/walk-forward";
 import type { Candle } from "@/lib/trading/types";
+import { analyzeHistoricalDataQuality, type HistoricalDataQuality } from "@/lib/trading/data-quality";
 import {
   appendEvaluationRun, EVALUATION_HISTORY_KEY, parseEvaluationHistory,
   serializeEvaluationHistory, summarizeEvaluationRun, type HistoricalEvaluationRun,
@@ -25,6 +26,7 @@ function Page() {
   const [historicalCandles, setHistoricalCandles] = useState<Candle[]>([]);
   const [dataLabel, setDataLabel] = useState("");
   const [dataError, setDataError] = useState("");
+  const [dataQuality, setDataQuality] = useState<HistoricalDataQuality | null>(null);
   const [evaluating, setEvaluating] = useState(false);
   const [evaluationMessage, setEvaluationMessage] = useState("");
   const [evaluationHistory, setEvaluationHistory] = useState<HistoricalEvaluationRun[]>(() => {
@@ -57,10 +59,13 @@ function Page() {
     try {
       if (file.size > 15 * 1024 * 1024) throw new Error("CSV file must be 15 MB or smaller.");
       const parsed = parseHistoricalCandlesCsv(await file.text());
+      const quality = analyzeHistoricalDataQuality(parsed);
       setHistoricalCandles(parsed);
+      setDataQuality(quality);
       setDataLabel(file.name);
     } catch (error) {
       setHistoricalCandles([]);
+      setDataQuality(null);
       setDataLabel("");
       setDataError(error instanceof Error ? error.message : "Could not read historical candle file.");
     }
@@ -69,7 +74,7 @@ function Page() {
   function evaluatePendingCandidates() {
     const baseline = registry.profiles.find((profile) => profile.id === registry.activeProfileId);
     const pending = registry.profiles.filter((profile) => profile.status === "candidate");
-    if (!baseline || !historicalCandles.length || !pending.length || trial) return;
+    if (!baseline || !historicalCandles.length || !pending.length || trial || !dataQuality?.usable) return;
     setEvaluating(true);
     setDataError("");
     let passed = 0;
@@ -152,10 +157,28 @@ function Page() {
           <p className="text-xs text-muted-foreground">Use a trusted historical export. The file source is not inferred or verified by the bot. This import runs locally in your browser; it does not send the file to an exchange. At least 100 candles are required.</p>
           <input type="file" accept=".csv,text/csv" disabled={evaluating} onChange={(event) => void importHistoricalCsv(event.currentTarget.files?.[0])} className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-2 file:text-sm file:font-medium" />
           {dataLabel && <p className="text-xs text-muted-foreground">Loaded: {dataLabel} · {historicalCandles.length.toLocaleString()} candles · {new Date(historicalCandles[0]!.t).toLocaleString()} to {new Date(historicalCandles[historicalCandles.length - 1]!.t).toLocaleString()}</p>}
+          {dataQuality && (
+            <div className="rounded-lg border border-border p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-semibold">Historical data quality</p>
+                <span className={`rounded-md px-2 py-1 text-xs font-semibold ${dataQuality.usable ? "bg-profit/15 text-profit" : "bg-loss/15 text-loss"}`}>{dataQuality.usable ? "QUALITY GATE PASSED" : "REVIEW REQUIRED"}</span>
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-muted-foreground sm:grid-cols-3">
+                <span>Inferred interval: {(dataQuality.inferredIntervalMs / 60_000).toFixed(2)} min</span>
+                <span>Interval consistency: {dataQuality.intervalConsistencyPct.toFixed(1)}%</span>
+                <span>Timestamp gaps: {dataQuality.gapCount}</span>
+                <span>Flat candles: {dataQuality.flatCandleCount}</span>
+                <span>Zero-volume candles: {dataQuality.zeroVolumeCount}</span>
+                <span>Extreme returns: {dataQuality.extremeReturnCount}</span>
+              </div>
+              {dataQuality.warnings.length > 0 && <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-muted-foreground">{dataQuality.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>}
+              <p className="mt-2 text-xs text-muted-foreground">Diagnostics do not repair or remove data. Review warnings against the original trusted source before proceeding.</p>
+            </div>
+          )}
           {dataError && <p role="alert" className="text-sm text-destructive">{dataError}</p>}
           {evaluationMessage && <p role="status" className="text-sm text-muted-foreground">{evaluationMessage}</p>}
           <div className="flex flex-wrap items-center gap-2">
-            <Button onClick={evaluatePendingCandidates} disabled={!historicalCandles.length || !registry.profiles.some((profile) => profile.status === "candidate") || !!trial || evaluating}>
+            <Button onClick={evaluatePendingCandidates} disabled={!historicalCandles.length || !dataQuality?.usable || !registry.profiles.some((profile) => profile.status === "candidate") || !!trial || evaluating}>
               {evaluating ? "Evaluating candidates…" : "Evaluate pending candidates"}
             </Button>
             <span className="text-xs text-muted-foreground">3 chronological folds · minimum 3 trades per fold · 15% maximum drawdown</span>
