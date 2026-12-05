@@ -28,6 +28,21 @@ export type EvaluationOutcomeSummary = {
   folds: EvaluationFoldSummary[];
 };
 
+export type EvaluationPolicySnapshot = {
+  initialCapital: number;
+  positionPct: number;
+  leverage: number;
+  feePct: number;
+  slippagePct: number;
+  maintenanceMarginPct: number;
+  liquidationFeePct: number;
+  folds: number;
+  testFraction: number;
+  minimumTradesPerFold: number;
+  minimumReturnImprovementPct: number;
+  maximumDrawdownPct: number;
+};
+
 export type HistoricalEvaluationRun = {
   id: string;
   createdAt: number;
@@ -37,6 +52,7 @@ export type HistoricalEvaluationRun = {
   lastCandleAt: number;
   baselineProfileId: string;
   sourceNote: string;
+  policy: EvaluationPolicySnapshot;
   outcomes: EvaluationOutcomeSummary[];
 };
 
@@ -53,7 +69,19 @@ function validRun(value: unknown): value is HistoricalEvaluationRun {
       !finite(run.firstCandleAt) || !finite(run.lastCandleAt) ||
       run.firstCandleAt! >= run.lastCandleAt! ||
       typeof run.baselineProfileId !== "string" || !run.baselineProfileId ||
-      run.sourceNote !== EVALUATION_SOURCE_NOTE || !Array.isArray(run.outcomes)) return false;
+      run.sourceNote !== EVALUATION_SOURCE_NOTE || !run.policy || !Array.isArray(run.outcomes)) return false;
+
+  const policy = run.policy;
+  if (![policy.initialCapital, policy.positionPct, policy.leverage, policy.feePct, policy.slippagePct,
+    policy.maintenanceMarginPct, policy.liquidationFeePct, policy.testFraction,
+    policy.minimumReturnImprovementPct, policy.maximumDrawdownPct].every(finite) ||
+      !Number.isInteger(policy.folds) || policy.folds < 2 || policy.folds > 10 ||
+      !Number.isInteger(policy.minimumTradesPerFold) || policy.minimumTradesPerFold < 1 ||
+      policy.initialCapital <= 0 || policy.positionPct <= 0 || policy.positionPct > 100 ||
+      policy.leverage < 1 || policy.feePct < 0 || policy.slippagePct < 0 ||
+      policy.maintenanceMarginPct < 0 || policy.liquidationFeePct < 0 ||
+      policy.testFraction < 0.1 || policy.testFraction > 0.4 ||
+      policy.minimumReturnImprovementPct < 0 || policy.maximumDrawdownPct <= 0) return false;
 
   return run.outcomes.every((outcome) => {
     if (!outcome || typeof outcome !== "object") return false;
@@ -79,12 +107,12 @@ export function summarizeEvaluationRun(input: {
   candles: { t: number }[];
   baselineProfileId: string;
   evaluations: CandidateEvaluation[];
+  policy: EvaluationPolicySnapshot;
 }): HistoricalEvaluationRun {
   if (!input.id.trim() || !input.dataLabel.trim() || !input.baselineProfileId.trim() ||
       !finite(input.createdAt) || input.candles.length < 100 ||
-      input.candles.some((c) => !finite(c.t)) ||
-      input.candles[0]!.t >= input.candles[input.candles.length - 1]!.t ||
-      !input.evaluations.length) throw new RangeError("Invalid historical evaluation run metadata");
+      input.candles.some((c, index) => !finite(c.t) || (index > 0 && c.t <= input.candles[index - 1]!.t)) ||
+      !input.evaluations.length || !input.policy) throw new RangeError("Invalid historical evaluation run metadata");
 
   const outcomes = input.evaluations.map((evaluation) => ({
     candidateId: evaluation.candidateId,
@@ -116,6 +144,7 @@ export function summarizeEvaluationRun(input: {
     lastCandleAt: input.candles[input.candles.length - 1]!.t,
     baselineProfileId: input.baselineProfileId,
     sourceNote: EVALUATION_SOURCE_NOTE,
+    policy: { ...input.policy },
     outcomes,
   };
   if (!validRun(run)) throw new RangeError("Evaluation results contain invalid metrics");
