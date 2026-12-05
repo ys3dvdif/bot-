@@ -300,11 +300,14 @@ export function TradingProvider({ children }: { children: ReactNode }) {
     [],
   );
   const dismissProposal = useCallback((id: number) => setState((s) => log({ ...s, proposals: s.proposals.filter((p) => p.id !== id) }, "decision", "Signal dismissed by user")), []);
-  const setLiveConfigured = useCallback((v: boolean) => setState((s) => (s.liveConfigured === v ? s : { ...s, liveConfigured: v })), []);
+  const setLiveConfigured = useCallback((v: boolean) => setState((s) => {
+    if (v) return alert(log(s, "risk", "Live configuration cannot be enabled: no authenticated TheTrueTrade execution adapter is installed"), "warn", "Live trading is unavailable. Paper mode only.");
+    return s.liveConfigured ? { ...s, liveConfigured: false } : s;
+  }), []);
   const setMode = useCallback(
     (m: TradingMode) =>
       setState((s) => {
-        if (m === "live" && !s.liveConfigured) return alert(log(s, "risk", "Live mode refused: not configured"), "warn", "Live trading is not configured.");
+        if (m === "live") return alert(log(s, "risk", "Live mode refused: TheTrueTrade authenticated execution is not implemented"), "warn", "Live trading is unavailable. Paper mode only.");
         return log({ ...s, mode: m }, "system", `Mode set to ${m.toUpperCase()}`);
       }),
     [],
