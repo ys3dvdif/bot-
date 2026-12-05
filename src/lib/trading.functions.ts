@@ -14,7 +14,7 @@ import { evaluateConfluence } from "./trading/confluence";
 import { assessCandleFreshness } from "./trading/freshness";
 import { fetchTheTrueTradeContracts, fetchTheTrueTradeOrderBook } from "./trading/thetruetrade";
 import { fetchBinanceUsdMFuturesCandles } from "./trading/binance-futures";
-import { fetchBinanceFundingHistory, fetchBinanceMarkPriceCandles } from "./trading/binance-derivatives";
+import { fetchBinanceFundingHistory, fetchBinanceMarkPriceCandles, fetchBinanceLeverageBrackets } from "./trading/binance-derivatives";
 import { fetchPreferredQuote } from "./trading/quote-source";
 
 export const getCredentialStatus = createServerFn({ method: "GET" }).handler(async () => credentialStatus());
@@ -63,16 +63,27 @@ export const runBacktestFn = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const tf = data.timeframe as Timeframe;
-    const [candles, markPriceCandles, fundingEvents] = await Promise.all([
+    const bracketKey = process.env["BINANCE_API_KEY"];
+    const bracketSecret = process.env["BINANCE_API_SECRET"];
+    if (Boolean(bracketKey) !== Boolean(bracketSecret)) {
+      throw new Error("Binance margin-data credentials are incomplete; configure both server-side secrets or neither.");
+    }
+    const [candles, markPriceCandles, fundingEvents, bracketSnapshot] = await Promise.all([
       fetchBinanceUsdMFuturesCandles(data.symbol, tf, data.from, data.to),
       fetchBinanceMarkPriceCandles(data.symbol, tf, data.from, data.to),
       fetchBinanceFundingHistory(data.symbol, data.from, data.to),
+      bracketKey && bracketSecret
+        ? fetchBinanceLeverageBrackets(data.symbol, bracketKey, bracketSecret)
+        : Promise.resolve(null),
     ]);
     if (candles.length !== markPriceCandles.length || candles.some((candle, index) => candle.t !== markPriceCandles[index]?.t)) {
       throw new Error("Historical mark-price candles do not align with trade candles; backtest stopped safely.");
     }
     const strategy = { ...DEFAULT_STRATEGY, ...data.strategy };
-    const simulationConfig = { ...data, markPriceCandles, fundingEvents };
+    const simulationConfig = {
+      ...data, markPriceCandles, fundingEvents,
+      ...(bracketSnapshot ? { maintenanceMarginTiers: bracketSnapshot.brackets } : {}),
+    };
     const r = runBacktest(candles, strategy, simulationConfig);
     const outOfSample = runOutOfSampleBacktest(candles, strategy, simulationConfig, 0.7);
     const trainBars = Math.floor(candles.length * 0.5);
@@ -108,6 +119,9 @@ export const runBacktestFn = createServerFn({ method: "POST" })
       markPriceCandleCount: markPriceCandles.length,
       fundingEventCount: fundingEvents.length,
       derivativesDataSource: "Binance USD-M historical mark-price klines and funding settlements" as const,
+      marginModel: r.marginModel,
+      marginBracketSource: bracketSnapshot ? "Binance account-specific current leverage brackets" as const : "Manual flat maintenance-margin assumption" as const,
+      marginBracketFetchedAt: bracketSnapshot?.fetchedAt ?? null,
     };
   });
 
