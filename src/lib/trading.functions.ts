@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { credentialStatus } from "./exchange.server";
 import { runBacktest } from "./trading/backtest";
+import { runOutOfSampleBacktest, runWalkForwardBacktest } from "./trading/validation";
 import { DEFAULT_STRATEGY, TIMEFRAME_MS, type Timeframe } from "./trading/types";
 import { evaluate } from "./trading/strategy";
 import { analyzeMarketStructure } from "./trading/market-structure";
@@ -60,13 +61,37 @@ export const runBacktestFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const tf = data.timeframe as Timeframe;
     const candles = await fetchBinanceUsdMFuturesCandles(data.symbol, tf, data.from, data.to);
-    const r = runBacktest(candles, { ...DEFAULT_STRATEGY, ...data.strategy }, data);
+    const strategy = { ...DEFAULT_STRATEGY, ...data.strategy };
+    const r = runBacktest(candles, strategy, data);
+    const outOfSample = runOutOfSampleBacktest(candles, strategy, data, 0.7);
+    const trainBars = Math.floor(candles.length * 0.5);
+    const testBars = Math.floor(candles.length * 0.2);
+    const walkForward = runWalkForwardBacktest(candles, strategy, data, trainBars, testBars);
     const stride = Math.max(1, Math.floor(r.equity.length / 400));
     return {
       ...r,
       profitFactor: Number.isFinite(r.profitFactor) ? r.profitFactor : null,
       equity: r.equity.filter((_, i) => i % stride === 0),
       trades: r.trades.map((t) => ({ ...t, symbol: data.symbol })),
+      outOfSample: {
+        ...outOfSample,
+        result: {
+          ...outOfSample.result,
+          profitFactor: Number.isFinite(outOfSample.result.profitFactor) ? outOfSample.result.profitFactor : null,
+          trades: outOfSample.result.trades.map((t) => ({ ...t, symbol: data.symbol })),
+        },
+      },
+      walkForward: {
+        ...walkForward,
+        folds: walkForward.folds.map((fold) => ({
+          ...fold,
+          result: {
+            ...fold.result,
+            profitFactor: Number.isFinite(fold.result.profitFactor) ? fold.result.profitFactor : null,
+            trades: fold.result.trades.map((t) => ({ ...t, symbol: data.symbol })),
+          },
+        })),
+      },
       candleCount: candles.length,
       candleSource: "Binance USD-M Futures" as const,
     };
