@@ -1,3 +1,71 @@
 # Yaqoobi Trade Compass
 
-Initial repository bootstrap. Full source snapshot will be imported from the Lovable project in the next commit.
+Repository-first home for the Yaqoobi Trade Compass application.
+
+The application source is versioned here so development can continue in any compatible environment (local machine, another coding agent, or a different cloud IDE) without depending on one editor's workspace or free-credit balance.
+
+## Source of truth
+
+- GitHub repository: https://github.com/ys3dvdif/bot-
+- Primary branch: `main`
+- Framework: TanStack Start, React, TypeScript, Vite
+- Test runner: Vitest
+- Linting: ESLint
+- Formatting: Prettier
+
+**GitHub is the durable source of truth.** Before changing code in another environment, clone or pull this repository. After each coherent, tested change, commit and push it to `main` (or use a feature branch and pull request for larger changes). Never leave the only copy of work inside a temporary IDE.
+
+## Start in a new environment
+
+```bash
+git clone https://github.com/ys3dvdif/bot-.git
+cd bot-
+```
+
+Install dependencies with Bun (the repository includes `bun.lock`):
+
+```bash
+bun install
+bun run dev
+```
+
+Or use npm if Bun is unavailable:
+
+```bash
+npm install
+npm run dev
+```
+
+## Quality checks
+
+Run these before pushing changes:
+
+```bash
+npm run test
+npm run lint
+npm run build
+```
+
+If using Bun, the equivalent commands are `bun run test`, `bun run lint`, and `bun run build`.
+
+Record the actual results in the commit or pull request. Do not report a check as passing unless it was run successfully.
+
+## Project safety status
+
+- The current exchange implementation is **paper/simulation only**. Live exchange execution is not implemented.
+- Do not enable live trading or connect real funds as part of routine development.
+- Keep API keys, secrets, tokens, and private configuration out of Git. Use server-side environment variables or a secure secret manager.
+- Never paste credentials into source files, issues, commits, or chat.
+- Keep risk checks fail-closed; AI-generated analysis must never override deterministic risk controls.
+- Test locally and in paper mode before considering any future demo or live integration. Any live-trading activation requires a separate explicit review and approval.
+
+## Handoff rule for every coding environment
+
+1. Start with `git pull --ff-only origin main`.
+2. Read this README and the relevant source/tests before editing.
+3. Make a focused change and add/update tests.
+4. Run tests, lint, and build; document any check that could not run.
+5. Commit and push the work. Verify the remote commit SHA.
+6. Leave a short handoff note: what changed, files touched, checks run, known blockers, and the next task.
+
+No coding environment owns the only copy of the project. If one service runs out of credits or becomes unavailable, continue from this repository in another environment.
