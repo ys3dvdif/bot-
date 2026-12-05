@@ -18,6 +18,14 @@ export type TheTrueTradeContract = {
   baseVolume: number | null;
   quoteVolume: number | null;
   openInterest: number | null;
+  openInterestUsd: number | null;
+  indexPrice: number | null;
+  indexName: string | null;
+  indexCurrency: string | null;
+  nextFundingRate: number | null;
+  nextFundingAt: number | null;
+  contractType: string | null;
+  contractPriceCurrency: string | null;
   fundingRate: number | null;
   productType: string | null;
 };
@@ -53,7 +61,10 @@ async function getJson(path: string, fetcher: FetchLike): Promise<unknown> {
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   if (!response.ok) {
-    if (response.status === 503) throw new Error("TheTrueTrade market data is temporarily unavailable");
+    if (response.status === 503) {
+      const retryAfter = response.headers.get("Retry-After");
+      throw new Error(retryAfter ? `TheTrueTrade market data is temporarily unavailable (retry after ${retryAfter})` : "TheTrueTrade market data is temporarily unavailable");
+    }
     if (response.status === 404) throw new Error("TheTrueTrade market or ticker was not found");
     throw new Error(`TheTrueTrade market-data request failed (HTTP ${response.status})`);
   }
@@ -71,18 +82,37 @@ export async function fetchTheTrueTradeContracts(fetcher: FetchLike = fetch): Pr
     if (typeof item.base_currency !== "string" || typeof item.target_currency !== "string") {
       throw new Error("TheTrueTrade returned invalid contract currencies");
     }
+    const bid = decimal(item.bid, "bid", true);
+    const ask = decimal(item.ask, "ask", true);
+    if (bid !== null && ask !== null && ask < bid) throw new Error("TheTrueTrade returned an invalid bid/ask spread");
+    const nextFundingAt = item.next_funding_rate_timestamp == null ? null : Number(item.next_funding_rate_timestamp);
+    if (nextFundingAt !== null && (!Number.isSafeInteger(nextFundingAt) || nextFundingAt < 0)) {
+      throw new Error("TheTrueTrade returned an invalid next funding timestamp");
+    }
     return {
       tickerId: item.ticker_id,
       baseCurrency: item.base_currency,
       quoteCurrency: item.target_currency,
       lastPrice: decimal(item.last_price, "last price")!,
-      bid: decimal(item.bid, "bid", true),
-      ask: decimal(item.ask, "ask", true),
+      bid,
+      ask,
       high: decimal(item.high, "high", true),
       low: decimal(item.low, "low", true),
       baseVolume: decimal(item.base_volume, "base volume", true),
       quoteVolume: decimal(item.target_volume, "quote volume", true),
       openInterest: decimal(item.open_interest, "open interest", true),
+      openInterestUsd: decimal(item.open_interest_usd, "open interest USD", true),
+      indexPrice: decimal(item.index_price, "index price", true),
+      indexName: typeof item.index_name === "string" ? item.index_name : null,
+      indexCurrency: typeof item.index_currency === "string" ? item.index_currency : null,
+      nextFundingRate: item.next_funding_rate == null || item.next_funding_rate === "" ? null : (() => {
+        const n = Number(item.next_funding_rate);
+        if (!Number.isFinite(n)) throw new Error("TheTrueTrade returned an invalid next funding rate");
+        return n;
+      })(),
+      nextFundingAt,
+      contractType: typeof item.contract_type === "string" ? item.contract_type : null,
+      contractPriceCurrency: typeof item.contract_price_currency === "string" ? item.contract_price_currency : null,
       fundingRate: item.funding_rate == null || item.funding_rate === "" ? null : (() => {
         const n = Number(item.funding_rate);
         if (!Number.isFinite(n)) throw new Error("TheTrueTrade returned an invalid funding rate");
