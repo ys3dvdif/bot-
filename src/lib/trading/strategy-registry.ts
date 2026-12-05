@@ -52,7 +52,9 @@ function hasPassedEvaluation(e: CandidateEvaluation | null | undefined): e is Ca
     Number.isInteger(e.positiveReturnFolds) && e.positiveReturnFolds >= e.minimumPositiveReturnFolds && e.positiveReturnFolds <= e.folds.length &&
     Number.isFinite(e.maximumFoldUnderperformancePct) && e.maximumFoldUnderperformancePct >= 0 &&
     Number.isFinite(e.worstFoldReturnImprovementPct) && e.worstFoldReturnImprovementPct >= -e.maximumFoldUnderperformancePct &&
-    e.folds.every((f, index) => f.index === index + 1 && Number.isFinite(f.startAt) && Number.isFinite(f.endAt) && f.startAt < f.endAt &&
+    Number.isInteger(e.regimesCovered) && e.regimesCovered >= e.minimumDistinctRegimes && e.regimesCovered <= e.folds.length &&
+    Number.isInteger(e.minimumDistinctRegimes) && e.minimumDistinctRegimes >= 1 && e.minimumDistinctRegimes <= e.folds.length &&
+    e.folds.every((f, index) => f.index === index + 1 && ["trend_up", "trend_down", "range", "high_volatility"].includes(f.regime) && Number.isFinite(f.startAt) && Number.isFinite(f.endAt) && f.startAt < f.endAt &&
       [f.baseline.totalReturnPct, f.baseline.maxDrawdownPct, f.baseline.performance.expectancy,
         f.candidate.totalReturnPct, f.candidate.maxDrawdownPct, f.candidate.performance.expectancy].every(Number.isFinite) &&
       f.baseline.maxDrawdownPct >= 0 && f.candidate.maxDrawdownPct >= 0 &&
