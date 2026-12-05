@@ -49,6 +49,14 @@ describe("versioned strategy registry", () => {
     expect(r.profiles[1]!.status).toBe("retired");
     expect(() => startPaperTrial(r, "candidate-invalid-consistency")).toThrow("has not passed");
   });
+  it("rechecks full evaluation evidence before starting a trial or restoring eligible state", () => {
+    let r = createStrategyRegistry(DEFAULT_STRATEGY, 100);
+    r = addStrategyCandidate(r, "candidate-forged", { ...DEFAULT_STRATEGY, minScore: 65 }, 200);
+    const accepted = recordCandidateEvaluation(r, "candidate-forged", pass("candidate-forged"));
+    const forged = { ...accepted, profiles: accepted.profiles.map((profile) => profile.id === "candidate-forged" ? { ...profile, evaluation: { ...profile.evaluation!, positiveReturnFolds: 0 } } : profile) };
+    expect(() => startPaperTrial(forged, "candidate-forged")).toThrow("has not passed");
+    expect(parseStrategyRegistry(serializeStrategyRegistry(forged))).toBeNull();
+  });
   it("rolls back after minimum sample when drawdown or expectancy breaches policy", () => {
     let r = createStrategyRegistry(DEFAULT_STRATEGY, 100);
     r = addStrategyCandidate(r, "candidate-a", { ...DEFAULT_STRATEGY, minScore: 65 }, 200);
