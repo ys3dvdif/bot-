@@ -14,6 +14,7 @@ import { evaluateConfluence } from "./trading/confluence";
 import { assessCandleFreshness } from "./trading/freshness";
 import { fetchTheTrueTradeContracts, fetchTheTrueTradeOrderBook } from "./trading/thetruetrade";
 import { fetchBinanceUsdMFuturesCandles } from "./trading/binance-futures";
+import { fetchBinanceFundingHistory, fetchBinanceMarkPriceCandles } from "./trading/binance-derivatives";
 import { fetchPreferredQuote } from "./trading/quote-source";
 
 export const getCredentialStatus = createServerFn({ method: "GET" }).handler(async () => credentialStatus());
@@ -63,13 +64,21 @@ export const runBacktestFn = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const tf = data.timeframe as Timeframe;
-    const candles = await fetchBinanceUsdMFuturesCandles(data.symbol, tf, data.from, data.to);
+    const [candles, markPriceCandles, fundingEvents] = await Promise.all([
+      fetchBinanceUsdMFuturesCandles(data.symbol, tf, data.from, data.to),
+      fetchBinanceMarkPriceCandles(data.symbol, tf, data.from, data.to),
+      fetchBinanceFundingHistory(data.symbol, data.from, data.to),
+    ]);
+    if (candles.length !== markPriceCandles.length || candles.some((candle, index) => candle.t !== markPriceCandles[index]?.t)) {
+      throw new Error("Historical mark-price candles do not align with trade candles; backtest stopped safely.");
+    }
     const strategy = { ...DEFAULT_STRATEGY, ...data.strategy };
-    const r = runBacktest(candles, strategy, data);
-    const outOfSample = runOutOfSampleBacktest(candles, strategy, data, 0.7);
+    const simulationConfig = { ...data, markPriceCandles, fundingEvents };
+    const r = runBacktest(candles, strategy, simulationConfig);
+    const outOfSample = runOutOfSampleBacktest(candles, strategy, simulationConfig, 0.7);
     const trainBars = Math.floor(candles.length * 0.5);
     const testBars = Math.floor(candles.length * 0.2);
-    const walkForward = runWalkForwardBacktest(candles, strategy, data, trainBars, testBars);
+    const walkForward = runWalkForwardBacktest(candles, strategy, simulationConfig, trainBars, testBars);
     const stride = Math.max(1, Math.floor(r.equity.length / 400));
     return {
       ...r,
