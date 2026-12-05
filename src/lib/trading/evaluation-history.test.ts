@@ -5,7 +5,7 @@ import type { CandidateEvaluation } from "./walk-forward";
 function evaluation(candidateId: string): CandidateEvaluation {
   return {
     candidateId, eligible: true, promoted: true, reason: "Passed gates", totalTrades: 9,
-    medianReturnImprovementPct: 0.8, worstDrawdownPct: 4,
+    medianReturnImprovementPct: 0.8, worstDrawdownPct: 4, positiveReturnFolds: 3, worstFoldReturnImprovementPct: 0.5,
     folds: [1, 2, 3].map((index) => ({
       index, startAt: index * 1000, endAt: index * 2000,
       baseline: { totalReturnPct: 1, maxDrawdownPct: 3, performance: { expectancy: 0.2 }, trades: [{ id: "baseline-trade" } as never] },
@@ -19,7 +19,7 @@ function run(id = "run-1") {
     id, createdAt: 10_000, dataLabel: "market.csv",
     candles: Array.from({ length: 100 }, (_, i) => ({ t: i * 60_000 })),
     baselineProfileId: "baseline-v1", evaluations: [evaluation("candidate-v2")],
-    policy: { initialCapital: 10_000, positionPct: 10, leverage: 1, feePct: 0.04, slippagePct: 0.02, maintenanceMarginPct: 0.5, liquidationFeePct: 0.5, folds: 3, testFraction: 0.3, minimumTradesPerFold: 3, minimumReturnImprovementPct: 0.1, maximumDrawdownPct: 15 },
+    policy: { initialCapital: 10_000, positionPct: 10, leverage: 1, feePct: 0.04, slippagePct: 0.02, maintenanceMarginPct: 0.5, liquidationFeePct: 0.5, folds: 3, testFraction: 0.3, minimumTradesPerFold: 3, minimumReturnImprovementPct: 0.1, maximumDrawdownPct: 15, minimumPositiveReturnFolds: 2, maximumFoldUnderperformancePct: 5 },
   });
 }
 
