@@ -27,9 +27,14 @@ function Page() {
   const [dataError, setDataError] = useState("");
   const [evaluating, setEvaluating] = useState(false);
   const [evaluationMessage, setEvaluationMessage] = useState("");
-  const [evaluationHistory, setEvaluationHistory] = useState<HistoricalEvaluationRun[]>(() =>
-    typeof window === "undefined" ? [] : parseEvaluationHistory(window.localStorage.getItem(EVALUATION_HISTORY_KEY))
-  );
+  const [evaluationHistory, setEvaluationHistory] = useState<HistoricalEvaluationRun[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      return parseEvaluationHistory(window.localStorage.getItem(EVALUATION_HISTORY_KEY));
+    } catch {
+      return [];
+    }
+  });
   const registry = state.strategyRegistry;
   useEffect(() => {
     try {
