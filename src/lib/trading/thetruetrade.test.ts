@@ -22,6 +22,14 @@ describe("TheTrueTrade public market data", () => {
       base_volume: "1200",
       target_volume: "78000000",
       open_interest: "500",
+      open_interest_usd: "32500000",
+      index_price: "65002",
+      index_name: "BTC Index",
+      index_currency: "USD",
+      next_funding_rate: "0.0002",
+      next_funding_rate_timestamp: 1_800_000_360_000,
+      contract_type: "perpetual",
+      contract_price_currency: "USDT",
       funding_rate: "0.0001",
       product_type: "Perpetual",
     }]));
@@ -32,6 +40,10 @@ describe("TheTrueTrade public market data", () => {
       lastPrice: 65000,
       fundingRate: 0.0001,
       quoteVolume: 78_000_000,
+      openInterestUsd: 32_500_000,
+      indexPrice: 65_002,
+      nextFundingRate: 0.0002,
+      nextFundingAt: 1_800_000_360_000,
     });
     expect(fetcher).toHaveBeenCalledWith(
       "https://apiv2.thetruetrade.io/futures/coingecko/contracts",
@@ -90,6 +102,19 @@ describe("TheTrueTrade public market data", () => {
     await expect(fetchTheTrueTradeOrderBook("BTCUSDT-PERP", crossed, now)).rejects.toThrow("crossed");
 
     await expect(fetchTheTrueTradeOrderBook("../BTC-PERP", crossed, now)).rejects.toThrow("Invalid TheTrueTrade ticker identifier");
+  });
+
+  it("rejects an inverted best quote and preserves retry-after guidance", async () => {
+    const inverted = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse([{
+      ticker_id: "BTCUSDT-PERP", base_currency: "BTC", target_currency: "USDT",
+      last_price: "65000", bid: "65010", ask: "65000",
+    }]));
+    await expect(fetchTheTrueTradeContracts(inverted)).rejects.toThrow("invalid bid/ask spread");
+
+    const unavailable = vi.fn<typeof fetch>().mockResolvedValue(new Response("{}", {
+      status: 503, headers: { "Retry-After": "15" },
+    }));
+    await expect(fetchTheTrueTradeContracts(unavailable)).rejects.toThrow("retry after 15");
   });
 
   it("surfaces temporary upstream unavailability without returning fake data", async () => {
