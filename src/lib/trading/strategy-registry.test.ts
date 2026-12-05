@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_STRATEGY } from "./types";
-import { addStrategyCandidate, completePaperTrial, createStrategyRegistry, observePaperTrial, parseStrategyRegistry, recordCandidateEvaluation, serializeStrategyRegistry, startPaperTrial } from "./strategy-registry";
+import { addStrategyCandidate, completePaperTrial, createStrategyRegistry, observePaperTrial, parseStrategyRegistry, recordCandidateEvaluation, serializeStrategyRegistry, startPaperTrial, updateActiveStrategy } from "./strategy-registry";
 import type { CandidateEvaluation } from "./walk-forward";
 
 const pass = (candidateId: string): CandidateEvaluation => ({
@@ -20,6 +20,15 @@ describe("versioned strategy registry", () => {
     expect(next.profiles[1]!.params.minScore).toBe(66);
     expect(next.profiles[1]!.version).toBe(2);
     expect(next.profiles[1]!.parentId).toBe("baseline-v1");
+  });
+  it("records manual parameter edits as new immutable active versions", () => {
+    const initial = createStrategyRegistry(DEFAULT_STRATEGY, 100);
+    const next = updateActiveStrategy(initial, { ...DEFAULT_STRATEGY, minScore: 67 }, 200);
+    expect(next.activeProfileId).toBe("manual-v2");
+    expect(next.profiles[0]!.status).toBe("retired");
+    expect(next.profiles[0]!.params.minScore).toBe(60);
+    expect(next.profiles[1]!.params.minScore).toBe(67);
+    expect(() => updateActiveStrategy(next, DEFAULT_STRATEGY, 300)).not.toThrow();
   });
   it("requires walk-forward pass and explicit paper trial approval", () => {
     let r = createStrategyRegistry(DEFAULT_STRATEGY, 100);
