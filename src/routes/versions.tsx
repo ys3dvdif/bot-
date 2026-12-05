@@ -77,9 +77,9 @@ function Page() {
     const completedEvaluations: CandidateEvaluation[] = [];
     try {
       const config = { initialCapital: 10_000, positionPct: 10, leverage: 1, feePct: 0.04, slippagePct: 0.02, maintenanceMarginPct: 0.5, liquidationFeePct: 0.5 };
+      const validation = { folds: 3, testFraction: 0.3, minimumTradesPerFold: 3, minimumReturnImprovementPct: 0.1, maximumDrawdownPct: 15 };
       for (const profile of pending) {
-        const evaluation = evaluateStrategyCandidate(historicalCandles, baseline.params, { id: profile.id, params: profile.params }, config,
-          { folds: 3, testFraction: 0.3, minimumTradesPerFold: 3, minimumReturnImprovementPct: 0.1, maximumDrawdownPct: 15 });
+        const evaluation = evaluateStrategyCandidate(historicalCandles, baseline.params, { id: profile.id, params: profile.params }, config, validation);
         recordStrategyEvaluation(profile.id, evaluation);
         completedEvaluations.push(evaluation);
         if (evaluation.promoted && evaluation.eligible) passed++; else rejected++;
@@ -91,6 +91,7 @@ function Page() {
         candles: historicalCandles,
         baselineProfileId: baseline.id,
         evaluations: completedEvaluations,
+        policy: { ...config, ...validation },
       });
       setEvaluationHistory((current) => appendEvaluationRun(current, run));
       setEvaluationMessage("Evaluation finished: " + pending.length + " candidates checked; " + passed + " passed and " + rejected + " rejected. Review each result before approving a paper trial.");
@@ -163,6 +164,7 @@ function Page() {
                   <span className="text-xs text-muted-foreground">{new Date(run.createdAt).toLocaleString()}</span>
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">{run.candleCount.toLocaleString()} candles · {new Date(run.firstCandleAt).toLocaleDateString()} – {new Date(run.lastCandleAt).toLocaleDateString()} · Baseline {run.baselineProfileId}</p>
+                <p className="mt-1 text-xs text-muted-foreground">Policy: {run.policy.folds} folds · {run.policy.testFraction * 100}% test window · {run.policy.feePct}% fee · {run.policy.slippagePct}% slippage · {run.policy.leverage}x leverage · {run.policy.maximumDrawdownPct}% max drawdown</p>
                 <div className="mt-2 space-y-1">
                   {run.outcomes.map((outcome) => (
                     <div key={outcome.candidateId} className="flex flex-wrap items-center justify-between gap-2 text-xs">
