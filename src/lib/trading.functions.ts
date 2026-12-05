@@ -9,6 +9,7 @@ import { analyzePriceAction } from "./trading/price-action";
 import { analyzeLiquidityPools } from "./trading/liquidity-pools";
 import { analyzeFibonacci } from "./trading/fibonacci";
 import { analyzeIchimoku } from "./trading/ichimoku";
+import { evaluateConfluence } from "./trading/confluence";
 import { fetchTheTrueTradeContracts, fetchTheTrueTradeOrderBook } from "./trading/thetruetrade";
 import { fetchBinanceUsdMFuturesCandles } from "./trading/binance-futures";
 import { fetchPreferredQuote } from "./trading/quote-source";
@@ -114,6 +115,15 @@ export const getMultiTimeframeSignal = createServerFn({ method: "POST" })
     const liquidityPools = analyzeLiquidityPools(primary);
     const fibonacci = analyzeFibonacci(primary);
     const ichimoku = analyzeIchimoku(primary);
+    const confluence = evaluateConfluence({ signal, marketStructure, priceAction, liquidityPools, fibonacci, ichimoku });
+    const decisionSignal = {
+      ...signal,
+      side: confluence.side,
+      score: confluence.score,
+      reasons: [...signal.reasons, ...confluence.reasons],
+      stop: confluence.side === "none" ? null : signal.stop,
+      takeProfit: confluence.side === "none" ? null : signal.takeProfit,
+    };
     return {
       ok: true as const,
       source: "Binance USD-M Futures",
@@ -123,10 +133,15 @@ export const getMultiTimeframeSignal = createServerFn({ method: "POST" })
       higherTimeframe,
       primaryCandleCount: primary.length,
       higherTimeframeCandleCount: higher.length,
-      signal,
+      signal: decisionSignal,
+      baseSignal: signal,
       marketStructure,
       priceAction,
-      noTrade: signal.side === "none",
+      liquidityPools,
+      fibonacci,
+      ichimoku,
+      confluence,
+      noTrade: decisionSignal.side === "none",
     };
   });
 
