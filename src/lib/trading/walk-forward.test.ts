@@ -43,9 +43,9 @@ describe("walk-forward candidate promotion", () => {
       call++;
       return call % 2 === 1 ? result(2, 4, 3) : result(0.5, 4, 3);
     });
-    const decision = evaluateStrategyCandidate(candles, DEFAULT_STRATEGY, { id: "candidate-inconsistent", params: { ...DEFAULT_STRATEGY, minScore: 65 } }, config);
+    const decision = evaluateStrategyCandidate(candles, DEFAULT_STRATEGY, { id: "candidate-inconsistent", params: { ...DEFAULT_STRATEGY, minScore: 65 } }, config, { minimumPositiveReturnFolds: 3 });
     expect(decision.promoted).toBe(false);
-    expect(decision.positiveReturnFolds).toBe(1);
+    expect(decision.positiveReturnFolds).toBe(2);
     expect(decision.reason).toContain("consistency");
   });
 
@@ -56,7 +56,7 @@ describe("walk-forward candidate promotion", () => {
       call++;
       return call === 1 ? result(2, 4, 3) : call === 2 ? result(0, 4, 3) : result(-8, 4, 3);
     });
-    const decision = evaluateStrategyCandidate(candles, DEFAULT_STRATEGY, { id: "candidate-weak-fold", params: { ...DEFAULT_STRATEGY, minScore: 65 } }, config);
+    const decision = evaluateStrategyCandidate(candles, DEFAULT_STRATEGY, { id: "candidate-weak-fold", params: { ...DEFAULT_STRATEGY, minScore: 65 } }, config, { minimumPositiveReturnFolds: 1 });
     expect(decision.promoted).toBe(false);
     expect(decision.worstFoldReturnImprovementPct).toBe(-9);
     expect(decision.reason).toContain("weakest fold");
