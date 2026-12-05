@@ -32,7 +32,7 @@ type AnalysisInput = {
 };
 
 const SYMBOLS = ["BTC/USDT", "ETH/USDT", "BNB/USDT", "SOL/USDT", "XRP/USDT", "DOGE/USDT"];
-const TIMEFRAMES: Timeframe[] = ["5m", "15m", "1h", "4h", "1d"];
+const TIMEFRAMES: Timeframe[] = ["5m", "15m", "1h", "4h"];
 
 function Page() {
   const [symbol, setSymbol] = useState("BTC/USDT");
