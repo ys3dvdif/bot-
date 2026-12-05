@@ -85,10 +85,12 @@ export async function fetchTheTrueTradeContracts(fetcher: FetchLike = fetch): Pr
     const bid = decimal(item.bid, "bid", true);
     const ask = decimal(item.ask, "ask", true);
     if (bid !== null && ask !== null && ask < bid) throw new Error("TheTrueTrade returned an invalid bid/ask spread");
-    const nextFundingAt = item.next_funding_rate_timestamp == null ? null : Number(item.next_funding_rate_timestamp);
-    if (nextFundingAt !== null && (!Number.isSafeInteger(nextFundingAt) || nextFundingAt < 0)) {
+    const rawNextFundingAt = item.next_funding_rate_timestamp == null ? null : Number(item.next_funding_rate_timestamp);
+    if (rawNextFundingAt !== null && (!Number.isSafeInteger(rawNextFundingAt) || rawNextFundingAt < 0)) {
       throw new Error("TheTrueTrade returned an invalid next funding timestamp");
     }
+    // The published CoinGecko schema uses Unix seconds for this field; normalize to milliseconds.
+    const nextFundingAt = rawNextFundingAt === null ? null : rawNextFundingAt < 1_000_000_000_000 ? rawNextFundingAt * 1000 : rawNextFundingAt;
     return {
       tickerId: item.ticker_id,
       baseCurrency: item.base_currency,
