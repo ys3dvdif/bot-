@@ -173,6 +173,7 @@ function Page() {
                   <span>Worst drawdown: {profile.evaluation.worstDrawdownPct.toFixed(2)}%</span>
                   <span>Trades: {profile.evaluation.folds.reduce((n, fold) => n + fold.candidate.trades.length, 0)}</span>
                 </div>
+                <p className="mt-2 text-xs text-muted-foreground">{profile.evaluation.reason}</p>
               )}
               {profile.status === "eligible" && !trial && (
                 <div className="mt-3">
