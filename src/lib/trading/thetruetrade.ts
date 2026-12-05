@@ -82,9 +82,14 @@ export async function fetchTheTrueTradeContracts(fetcher: FetchLike = fetch): Pr
     if (typeof item.base_currency !== "string" || typeof item.target_currency !== "string") {
       throw new Error("TheTrueTrade returned invalid contract currencies");
     }
-    const bid = decimal(item.bid, "bid", true);
-    const ask = decimal(item.ask, "ask", true);
-    if (bid !== null && ask !== null && ask < bid) throw new Error("TheTrueTrade returned an invalid bid/ask spread");
+    let bid = decimal(item.bid, "bid", true);
+    let ask = decimal(item.ask, "ask", true);
+    // A single crossed quote should not take down the entire contracts feed.
+    // Keep independently valid contract fields, but suppress the unsafe quote pair.
+    if (bid !== null && ask !== null && ask < bid) {
+      bid = null;
+      ask = null;
+    }
     const rawNextFundingAt = item.next_funding_rate_timestamp == null ? null : Number(item.next_funding_rate_timestamp);
     if (rawNextFundingAt !== null && (!Number.isSafeInteger(rawNextFundingAt) || rawNextFundingAt < 0)) {
       throw new Error("TheTrueTrade returned an invalid next funding timestamp");
