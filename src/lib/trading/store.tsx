@@ -6,6 +6,12 @@ import { rollDailyRiskBaseline } from "./daily-risk";
 import { evaluate } from "./strategy";
 import { deriveAdaptiveThreshold } from "./adaptive";
 import {
+  addStrategyCandidate, completePaperTrial, createStrategyRegistry, observePaperTrial,
+  parseStrategyRegistry, recordCandidateEvaluation, serializeStrategyRegistry, startPaperTrial,
+  type StrategyRegistry, type TrialObservation, type TrialPolicy,
+} from "./strategy-registry";
+import type { CandidateEvaluation } from "./walk-forward";
+import {
   DEFAULT_RISK,
   DEFAULT_STRATEGY,
   TIMEFRAME_MS,
@@ -49,6 +55,7 @@ type State = {
   mode: TradingMode;
   liveConfigured: boolean;
   strategy: StrategyParams;
+  strategyRegistry: StrategyRegistry;
   risk: RiskSettings;
   equityHistory: { t: number; equity: number }[];
 };
@@ -78,6 +85,7 @@ function initState(): State {
     mode: "paper",
     liveConfigured: false,
     strategy: DEFAULT_STRATEGY,
+    strategyRegistry: createStrategyRegistry(DEFAULT_STRATEGY, ANCHOR),
     risk: DEFAULT_RISK,
     equityHistory: [],
   };
@@ -175,6 +183,11 @@ type Ctx = {
   setLiveConfigured: (v: boolean) => void;
   setMode: (m: TradingMode) => void;
   evaluateNow: (symbol: string) => Signal;
+  registerStrategyCandidate: (id: string, params: StrategyParams) => void;
+  recordStrategyEvaluation: (id: string, evaluation: CandidateEvaluation) => void;
+  startStrategyTrial: (id: string) => void;
+  completeStrategyTrial: (id: string) => void;
+  observeStrategyTrial: (observation: TrialObservation, policy: TrialPolicy) => void;
 };
 
 const TradingContext = createContext<Ctx | null>(null);
@@ -190,19 +203,27 @@ export function TradingProvider({ children }: { children: ReactNode }) {
     r.current = rng(now & 0xffffffff);
     let strategy = DEFAULT_STRATEGY;
     let risk = DEFAULT_RISK;
+    let strategyRegistry = createStrategyRegistry(strategy, now);
     try {
       const saved = JSON.parse(localStorage.getItem("yaqoobi-settings") ?? "null") as { strategy?: StrategyParams; risk?: RiskSettings } | null;
       if (saved?.strategy) strategy = { ...DEFAULT_STRATEGY, ...saved.strategy };
       if (saved?.risk) risk = { ...DEFAULT_RISK, ...saved.risk, killSwitch: saved.risk.killSwitch ?? false };
+      const savedRegistry = parseStrategyRegistry(localStorage.getItem("yaqoobi-strategy-registry"));
+      if (savedRegistry) {
+        strategyRegistry = savedRegistry;
+        const activeProfile = savedRegistry.profiles.find((profile) => profile.id === savedRegistry.activeProfileId);
+        if (activeProfile) strategy = { ...activeProfile.params };
+      }
     } catch {
       /* ignore */
     }
-    setState((s) => log({ ...s, now, candles: initialCandles(now), dayStartEquity: START_BALANCE, dayKey: new Date(now).toISOString().slice(0, 10), strategy, risk, equityHistory: [{ t: now, equity: START_BALANCE }] }, "system", "Session started in PAPER mode"));
+    setState((s) => log({ ...s, now, candles: initialCandles(now), dayStartEquity: START_BALANCE, dayKey: new Date(now).toISOString().slice(0, 10), strategy, strategyRegistry, risk, equityHistory: [{ t: now, equity: START_BALANCE }] }, "system", "Session started in PAPER mode"));
   }, []);
 
   useEffect(() => {
     localStorage.setItem("yaqoobi-settings", JSON.stringify({ strategy: state.strategy, risk: state.risk }));
-  }, [state.strategy, state.risk]);
+    localStorage.setItem("yaqoobi-strategy-registry", serializeStrategyRegistry(state.strategyRegistry));
+  }, [state.strategy, state.risk, state.strategyRegistry]);
 
   // Simulated live feed: every 1.5s update prices; every 8 ticks a new 1h candle closes.
   useEffect(() => {
@@ -323,13 +344,42 @@ export function TradingProvider({ children }: { children: ReactNode }) {
       }),
     [],
   );
+  const registerStrategyCandidate = useCallback((id: string, params: StrategyParams) => setState((s) => {
+    try { return log({ ...s, strategyRegistry: addStrategyCandidate(s.strategyRegistry, id, params, s.now) }, "system", `Strategy candidate ${id} registered`); }
+    catch (error) { return log(s, "error", error instanceof Error ? error.message : "Candidate registration failed"); }
+  }), []);
+  const recordStrategyEvaluation = useCallback((id: string, evaluation: CandidateEvaluation) => setState((s) => {
+    try { const strategyRegistry = recordCandidateEvaluation(s.strategyRegistry, id, evaluation); return log({ ...s, strategyRegistry }, "decision", strategyRegistry.lastDecision, evaluation); }
+    catch (error) { return log(s, "error", error instanceof Error ? error.message : "Strategy evaluation could not be recorded"); }
+  }), []);
+  const startStrategyTrial = useCallback((id: string) => setState((s) => {
+    try {
+      const strategyRegistry = startPaperTrial(s.strategyRegistry, id);
+      const active = strategyRegistry.profiles.find((p) => p.id === strategyRegistry.activeProfileId);
+      if (!active) return log(s, "error", "Paper trial has no active strategy profile");
+      return log({ ...s, strategyRegistry, strategy: { ...active.params } }, "system", `Paper-only strategy trial started: ${id}`);
+    } catch (error) { return log(s, "error", error instanceof Error ? error.message : "Paper trial could not start"); }
+  }), []);
+  const completeStrategyTrial = useCallback((id: string) => setState((s) => {
+    try { const strategyRegistry = completePaperTrial(s.strategyRegistry, id); return log({ ...s, strategyRegistry }, "system", strategyRegistry.lastDecision); }
+    catch (error) { return log(s, "error", error instanceof Error ? error.message : "Paper trial could not complete"); }
+  }), []);
+  const observeStrategyTrial = useCallback((observation: TrialObservation, policy: TrialPolicy) => setState((s) => {
+    try {
+      const result = observePaperTrial(s.strategyRegistry, observation, policy);
+      if (!result.changed) return { ...s, strategyRegistry: result.registry };
+      const active = result.registry.profiles.find((p) => p.id === result.registry.activeProfileId);
+      return log({ ...s, strategyRegistry: result.registry, strategy: active ? { ...active.params } : s.strategy }, "risk", result.reason);
+    } catch (error) { return log(s, "error", error instanceof Error ? error.message : "Paper trial observation failed"); }
+  }), []);
+
   const stateRef = useRef(state);
   stateRef.current = state;
   const evaluateNow = useCallback((symbol: string) => evaluate((stateRef.current.candles[symbol] ?? []).slice(0, -1), stateRef.current.strategy), []);
 
   const value = useMemo<Ctx>(
-    () => ({ state, equity: equityOf(state), placeOrder, closePosition, setRisk, setStrategy, setBot, killSwitch, resetKill, acceptProposal, dismissProposal, setLiveConfigured, setMode, evaluateNow }),
-    [state, placeOrder, closePosition, setRisk, setStrategy, setBot, killSwitch, resetKill, acceptProposal, dismissProposal, setLiveConfigured, setMode, evaluateNow],
+    () => ({ state, equity: equityOf(state), placeOrder, closePosition, setRisk, setStrategy, setBot, killSwitch, resetKill, acceptProposal, dismissProposal, setLiveConfigured, setMode, evaluateNow, registerStrategyCandidate, recordStrategyEvaluation, startStrategyTrial, completeStrategyTrial, observeStrategyTrial }),
+    [state, placeOrder, closePosition, setRisk, setStrategy, setBot, killSwitch, resetKill, acceptProposal, dismissProposal, setLiveConfigured, setMode, evaluateNow, registerStrategyCandidate, recordStrategyEvaluation, startStrategyTrial, completeStrategyTrial, observeStrategyTrial],
   );
   return <TradingContext.Provider value={value}>{children}</TradingContext.Provider>;
 }
