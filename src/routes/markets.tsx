@@ -149,14 +149,16 @@ function MarketsPage() {
           ) : preferredQuery.data?.ok === false ? (
             <p className="py-4 text-sm text-destructive">{preferredQuery.data.error}</p>
           ) : preferredQuery.data?.ok ? (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
               <div><p className="text-xs text-muted-foreground">{quoteSide === "buy" ? "Lowest ask" : "Highest bid"}</p><p className="num text-lg font-semibold">{price(preferredQuery.data.quote.price)}</p></div>
+              <div><p className="text-xs text-muted-foreground">Quantity at best price</p><p className="num text-sm font-semibold">{price(preferredQuery.data.quote.availableAmountAtBestPrice)}</p></div>
+              <div><p className="text-xs text-muted-foreground">Quote age</p><p className="num text-sm font-semibold">{preferredQuery.data.quote.ageMs} ms</p></div>
               <div><p className="text-xs text-muted-foreground">Selected source</p><p className="text-sm font-semibold">{preferredQuery.data.quote.source}</p></div>
               <div><p className="text-xs text-muted-foreground">Fetched at</p><p className="text-sm">{new Date(preferredQuery.data.quote.fetchedAt).toLocaleTimeString()}</p></div>
               <div><p className="text-xs text-muted-foreground">Selection</p><p className="text-xs">{preferredQuery.data.quote.selectionRule === "thetruetrade_orderbook_best_level" ? "TheTrueTrade order-book best level" : "—"}</p></div>
             </div>
           ) : null}
-          <p className="mt-3 text-xs text-muted-foreground">Source: TheTrueTrade public order book only. Buy uses the lowest ask; sell uses the highest bid. This is a top-of-book reference, not an execution guarantee; fees, slippage, and available depth beyond the displayed levels still matter. Read-only; no orders are sent.</p>
+          <p className="mt-3 text-xs text-muted-foreground">Source: TheTrueTrade public order book only. Buy uses the lowest ask; sell uses the highest bid. This is a top-of-book reference, not an execution guarantee; fees, slippage, and available depth beyond the displayed levels still matter. Quote is rejected if its exchange timestamp is older than 30 seconds. Read-only; no orders are sent.</p>
         </Panel>
       )}
 
