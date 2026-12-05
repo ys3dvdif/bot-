@@ -63,13 +63,14 @@ function MarketsPage() {
           <p className="py-6 text-sm text-muted-foreground">No active contracts were returned by TheTrueTrade.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[680px] text-sm">
+            <table className="w-full min-w-[1040px] text-sm">
               <thead className="text-left text-xs text-muted-foreground">
                 <tr className="border-b border-border">
                   <th className="py-3 pr-4">Contract</th><th className="py-3 pr-4 text-right">Last price</th>
                   <th className="py-3 pr-4 text-right">Bid</th><th className="py-3 pr-4 text-right">Ask</th>
                   <th className="py-3 pr-4 text-right">24h high</th><th className="py-3 pr-4 text-right">24h low</th>
-                  <th className="py-3 text-right">Funding</th>
+                  <th className="py-3 pr-4 text-right">Index</th><th className="py-3 pr-4 text-right">Open interest USD</th>
+                  <th className="py-3 pr-4 text-right">Funding</th><th className="py-3 text-right">Next funding</th>
                 </tr>
               </thead>
               <tbody>
@@ -83,7 +84,10 @@ function MarketsPage() {
                     <td className="num py-3 pr-4 text-right">{price(market.ask)}</td>
                     <td className="num py-3 pr-4 text-right">{price(market.high)}</td>
                     <td className="num py-3 pr-4 text-right">{price(market.low)}</td>
-                    <td className="num py-3 text-right">{market.fundingRate == null ? "—" : `${(market.fundingRate * 100).toFixed(4)}%`}</td>
+                    <td className="num py-3 pr-4 text-right">{price(market.indexPrice)}</td>
+                    <td className="num py-3 pr-4 text-right">{price(market.openInterestUsd)}</td>
+                    <td className="num py-3 pr-4 text-right">{market.fundingRate == null ? "—" : `${(market.fundingRate * 100).toFixed(4)}%`}</td>
+                    <td className="num py-3 text-right">{market.nextFundingRate == null ? "—" : `${(market.nextFundingRate * 100).toFixed(4)}%`}</td>
                   </tr>
                 ))}
               </tbody>
