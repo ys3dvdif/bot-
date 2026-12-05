@@ -264,7 +264,7 @@ function Page() {
               <span>Slippage: {slippagePct}% per fill</span>
               <span>Position cap: {positionPct}%</span>
               <span>Leverage: {leverage}x</span>
-              <span>Funding: {fundingRatePct}% / 8h</span>
+              <span>Historical funding settlements: {result.fundingEventCount.toLocaleString()}</span>
               <span>Maintenance: {maintenanceMarginPct}% (assumed)</span>
               <span>Liquidation fee: {liquidationFeePct}% (assumed)</span>
             </div>
