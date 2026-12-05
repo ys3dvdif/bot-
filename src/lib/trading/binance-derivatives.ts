@@ -116,3 +116,63 @@ export async function fetchBinanceFundingHistory(
   }
   return result;
 }
+
+
+export type BinanceLeverageBracketSnapshot = {
+  symbol: string;
+  fetchedAt: number;
+  brackets: import("./margin").MaintenanceMarginTier[];
+};
+
+function toHex(bytes: ArrayBuffer): string {
+  return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** Read-only signed account endpoint. Keys must only be supplied by server-side secrets. */
+export async function fetchBinanceLeverageBrackets(
+  symbol: string,
+  apiKey: string,
+  apiSecret: string,
+  fetcher: FetchLike = fetch,
+  now = Date.now(),
+): Promise<BinanceLeverageBracketSnapshot> {
+  validateRange(symbol, 0, 1);
+  if (!apiKey.trim() || !apiSecret.trim()) throw new Error("Binance read-only API credentials are incomplete");
+  if (!Number.isSafeInteger(now) || now <= 0) throw new Error("Invalid Binance request timestamp");
+  const pair = symbol.replace("/", "");
+  const params = new URLSearchParams({ symbol: pair, timestamp: String(now), recvWindow: "5000" });
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(apiSecret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = toHex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(params.toString())));
+  params.set("signature", signature);
+  const response = await fetcher(`${BASE_URL}/fapi/v1/leverageBracket?${params.toString()}`, {
+    method: "GET",
+    headers: { Accept: "application/json", "X-MBX-APIKEY": apiKey },
+    signal: AbortSignal.timeout(8_000),
+  });
+  if (!response.ok) throw new Error(`Binance leverage-bracket request failed (HTTP ${response.status})`);
+  const payload: unknown = await response.json();
+  const record = Array.isArray(payload)
+    ? payload.find((item) => item && typeof item === "object" && (item as Record<string, unknown>).symbol === pair)
+    : payload;
+  if (!record || typeof record !== "object") throw new Error("Binance returned no leverage bracket for this symbol");
+  const data = record as Record<string, unknown>;
+  if (data.symbol !== pair || !Array.isArray(data.brackets) || data.brackets.length === 0) {
+    throw new Error("Binance returned an invalid leverage-bracket response");
+  }
+  const multiplier = data.notionalCoef == null ? 1 : numeric(data.notionalCoef, "notional coefficient");
+  if (multiplier !== 1) throw new Error("Adjusted Binance bracket multipliers are not yet supported; refusing an approximate margin schedule");
+  const brackets = data.brackets.map((item) => {
+    if (!item || typeof item !== "object") throw new Error("Malformed Binance leverage bracket");
+    const bracket = item as Record<string, unknown>;
+    return {
+      notionalFloor: numeric(bracket.notionalFloor, "bracket floor", true),
+      notionalCap: numeric(bracket.notionalCap, "bracket cap"),
+      maintenanceMarginRate: numeric(bracket.maintMarginRatio, "maintenance margin ratio", true),
+      maintenanceAmount: numeric(bracket.cum, "cumulative maintenance amount", true),
+      initialLeverage: numeric(bracket.initialLeverage, "initial leverage"),
+    };
+  });
+  const { validateMaintenanceMarginTiers } = await import("./margin");
+  validateMaintenanceMarginTiers(brackets);
+  return { symbol: pair, fetchedAt: now, brackets };
+}
