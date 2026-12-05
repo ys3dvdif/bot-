@@ -1,0 +1,127 @@
+/**
+ * Server-side, read-only TheTrueTrade public market-data client.
+ * This adapter deliberately exposes no account, order, transfer, or withdrawal methods.
+ */
+const BASE_URL = "https://apiv2.thetruetrade.io";
+const REQUEST_TIMEOUT_MS = 8_000;
+const MAX_RESPONSE_AGE_MS = 5 * 60_000;
+
+export type TheTrueTradeContract = {
+  tickerId: string;
+  baseCurrency: string;
+  quoteCurrency: string;
+  lastPrice: number;
+  bid: number | null;
+  ask: number | null;
+  high: number | null;
+  low: number | null;
+  baseVolume: number | null;
+  quoteVolume: number | null;
+  openInterest: number | null;
+  fundingRate: number | null;
+  productType: string | null;
+};
+
+export type TheTrueTradeOrderBook = {
+  tickerId: string;
+  timestamp: number;
+  bids: { price: number; amount: number }[];
+  asks: { price: number; amount: number }[];
+  spread: number;
+  spreadPct: number;
+};
+
+type FetchLike = typeof fetch;
+
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function decimal(value: unknown, field: string, optional = false): number | null {
+  if (optional && (value === null || value === undefined || value === "")) return null;
+  const parsed = typeof value === "number" ? value : typeof value === "string" ? Number(value) : Number.NaN;
+  if (!Number.isFinite(parsed) || parsed < 0 || (!optional && parsed <= 0)) {
+    throw new Error(`TheTrueTrade returned an invalid ${field}`);
+  }
+  return parsed;
+}
+
+async function getJson(path: string, fetcher: FetchLike): Promise<unknown> {
+  const response = await fetcher(`${BASE_URL}${path}`, {
+    method: "GET",
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  if (!response.ok) {
+    if (response.status === 503) throw new Error("TheTrueTrade market data is temporarily unavailable");
+    if (response.status === 404) throw new Error("TheTrueTrade market or ticker was not found");
+    throw new Error(`TheTrueTrade market-data request failed (HTTP ${response.status})`);
+  }
+  return response.json() as Promise<unknown>;
+}
+
+export async function fetchTheTrueTradeContracts(fetcher: FetchLike = fetch): Promise<TheTrueTradeContract[]> {
+  const payload = await getJson("/futures/coingecko/contracts", fetcher);
+  if (!Array.isArray(payload)) throw new Error("TheTrueTrade returned an invalid contracts response");
+
+  return payload.map((item): TheTrueTradeContract => {
+    if (!record(item) || typeof item.ticker_id !== "string" || !/^[A-Z0-9]+-PERP$/.test(item.ticker_id)) {
+      throw new Error("TheTrueTrade returned an invalid contract identifier");
+    }
+    if (typeof item.base_currency !== "string" || typeof item.target_currency !== "string") {
+      throw new Error("TheTrueTrade returned invalid contract currencies");
+    }
+    return {
+      tickerId: item.ticker_id,
+      baseCurrency: item.base_currency,
+      quoteCurrency: item.target_currency,
+      lastPrice: decimal(item.last_price, "last price")!,
+      bid: decimal(item.bid, "bid", true),
+      ask: decimal(item.ask, "ask", true),
+      high: decimal(item.high, "high", true),
+      low: decimal(item.low, "low", true),
+      baseVolume: decimal(item.base_volume, "base volume", true),
+      quoteVolume: decimal(item.target_volume, "quote volume", true),
+      openInterest: decimal(item.open_interest, "open interest", true),
+      fundingRate: item.funding_rate == null || item.funding_rate === "" ? null : (() => {
+        const n = Number(item.funding_rate);
+        if (!Number.isFinite(n)) throw new Error("TheTrueTrade returned an invalid funding rate");
+        return n;
+      })(),
+      productType: typeof item.product_type === "string" ? item.product_type : null,
+    };
+  });
+}
+
+export async function fetchTheTrueTradeOrderBook(
+  tickerId: string,
+  fetcher: FetchLike = fetch,
+  now = Date.now(),
+): Promise<TheTrueTradeOrderBook> {
+  if (!/^[A-Z0-9]+-PERP$/.test(tickerId)) throw new Error("Invalid TheTrueTrade ticker identifier");
+  const payload = await getJson(`/futures/coingecko/orderbook/${encodeURIComponent(tickerId)}`, fetcher);
+  if (!record(payload) || payload.ticker_id !== tickerId || !Number.isSafeInteger(payload.timestamp)) {
+    throw new Error("TheTrueTrade returned an invalid order book");
+  }
+  const timestamp = payload.timestamp as number;
+  if (timestamp > now + 30_000 || now - timestamp > MAX_RESPONSE_AGE_MS) {
+    throw new Error("TheTrueTrade order book is stale or has an invalid timestamp");
+  }
+  const parseLevels = (value: unknown, label: string) => {
+    if (!Array.isArray(value) || value.length === 0) throw new Error(`TheTrueTrade returned invalid ${label}`);
+    return value.map((level) => {
+      if (!Array.isArray(level) || level.length !== 2) throw new Error(`TheTrueTrade returned invalid ${label} level`);
+      const price = decimal(level[0], `${label} price`);
+      const amount = decimal(level[1], `${label} amount`);
+      if (price === null || amount === null) throw new Error(`TheTrueTrade returned invalid ${label} level`);
+      return { price, amount };
+    });
+  };
+  const bids = parseLevels(payload.bids, "bids");
+  const asks = parseLevels(payload.asks, "asks");
+  const bestBid = Math.max(...bids.map((level) => level.price));
+  const bestAsk = Math.min(...asks.map((level) => level.price));
+  if (bestBid <= 0 || bestAsk <= bestBid) throw new Error("TheTrueTrade order book is crossed or invalid");
+  const spread = bestAsk - bestBid;
+  return { tickerId, timestamp, bids, asks, spread, spreadPct: (spread / bestAsk) * 100 };
+}
