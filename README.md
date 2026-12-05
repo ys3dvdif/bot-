@@ -77,3 +77,10 @@ No coding environment owns the only copy of the project. If one service runs out
 - Historical OHLCV research candles are provided separately by Binance USD-M Futures via its public `/fapi/v1/klines` endpoint. They are explicitly labeled as Binance data and must not be represented as TheTrueTrade candles.
 - Binance candle retrieval is read-only, validates OHLCV structure and timestamp order, and caps each request window at 3,000 candles. It does not place orders or require exchange credentials.
 - Synthetic paper candles remain a separate simulation source. A backtest must always disclose which source produced its candles.
+
+
+### Preferred perpetual quote source
+
+The read-only quote resolver prefers a valid TheTrueTrade perpetual contract price and falls back to Binance USD-M Futures when the contract is missing or TheTrueTrade is unavailable. It returns the selected source and fallback reason. Quotes from different exchanges are never blended. This quote resolver is exposed as a server function; the existing paper dashboard remains explicitly simulated until a separately validated live-data integration is approved.
+
+Backtests use historical Binance USD-M Futures OHLCV candles, not synthetic paper candles. TheTrueTrade public endpoints currently provide contract summaries and order-book snapshots; they are not treated as a historical candle source.
