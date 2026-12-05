@@ -1,4 +1,5 @@
 import { aggregate, atr, bollinger, ema, macd, rsi, sma, supportResistance } from "./indicators";
+import { detectMarketRegime } from "./regime";
 import type { Candle, Signal, StrategyParams } from "./types";
 
 /**
@@ -98,7 +99,13 @@ export function evaluate(candles: Candle[], p: StrategyParams, higherTimeframeCa
 
   const a = atr(candles, p.atrPeriod)[i];
   if (a == null || !Number.isFinite(a) || a <= 0) return empty("ATR value is unavailable");
-  const side: Signal["side"] = score >= p.minScore ? direction : "none";
+  const regime = detectMarketRegime(candles, p.atrPeriod, p.emaFast, p.emaSlow);
+  if (regime.state === "insufficient_data") return empty("Market regime unavailable; NO_TRADE");
+  reasons.push(`Market regime: ${regime.state.replaceAll("_", " ")} (ATR ${regime.atrPct.toFixed(2)}%)`);
+  if (regime.state === "high_volatility") return { ...empty("High volatility regime; entries blocked until volatility normalizes"), reasons };
+  const regimeThreshold = Math.min(100, p.minScore + (regime.state === "range" ? 10 : 0));
+  const side: Signal["side"] = score >= regimeThreshold ? direction : "none";
+  if (regime.state === "range" && side === "none") reasons.push(`Range filter: score must reach ${regimeThreshold}`);
   if (side === "none" && p.requireHtfConfirmation && !htfAgrees) reasons.push("Blocked: higher timeframe does not confirm");
   const stop = side === "none" ? null : side === "long" ? price - a * p.atrStopMult : price + a * p.atrStopMult;
   const takeProfit = side === "none" ? null : side === "long" ? price + a * p.atrTakeProfitMult : price - a * p.atrTakeProfitMult;
