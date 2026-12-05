@@ -171,13 +171,15 @@ export async function fetchTheTrueTradeOrderBook(
   }
   const parseLevels = (value: unknown, label: string) => {
     if (!Array.isArray(value) || value.length === 0) throw new Error(`TheTrueTrade returned invalid ${label}`);
-    return value.map((level) => {
+    const parsed = value.map((level) => {
       if (!Array.isArray(level) || level.length !== 2) throw new Error(`TheTrueTrade returned invalid ${label} level`);
       const price = decimal(level[0], `${label} price`);
       const amount = decimal(level[1], `${label} amount`);
       if (price === null || amount === null) throw new Error(`TheTrueTrade returned invalid ${label} level`);
       return { price, amount };
     });
+    // Normalize provider ordering so every consumer sees the best executable level first.
+    return parsed.sort((a, b) => label === "bids" ? b.price - a.price : a.price - b.price);
   };
   const bids = parseLevels(payload.bids, "bids");
   const asks = parseLevels(payload.asks, "asks");
