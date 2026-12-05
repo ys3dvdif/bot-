@@ -4,6 +4,7 @@ import { checkOrder, defaultStops, PAPER_TAKER_FEE_RATE } from "./risk";
 import { calculatePositionSize } from "./sizing";
 import { rollDailyRiskBaseline } from "./daily-risk";
 import { evaluate } from "./strategy";
+import { deriveAdaptiveThreshold } from "./adaptive";
 import {
   DEFAULT_RISK,
   DEFAULT_STRATEGY,
@@ -250,8 +251,12 @@ export function TradingProvider({ children }: { children: ReactNode }) {
           s = { ...s, equityHistory: [...s.equityHistory, { t: s.now, equity: eq }].slice(-300) };
           if (s.botRunning && !s.risk.killSwitch) {
             const candles = (s.candles[s.botSymbol] ?? []).slice(0, -1);
-            const sig = evaluate(candles, s.strategy);
-            s = log(s, "signal", `${s.botSymbol} ${sig.side.toUpperCase()} score ${sig.score}`, sig);
+            const adaptive = deriveAdaptiveThreshold(s.strategy.minScore, s.trades);
+            if (adaptive.minScore > s.strategy.minScore) {
+              s = log(s, "decision", `Adaptive protection: minimum signal score raised from ${s.strategy.minScore} to ${adaptive.minScore} after ${adaptive.sampleSize} closed trades (${adaptive.state}; win rate ${adaptive.winRatePct?.toFixed(1)}%; expectancy ${adaptive.expectancy?.toFixed(2)})`, adaptive);
+            }
+            const sig = evaluate(candles, { ...s.strategy, minScore: adaptive.minScore });
+            s = log(s, "signal", `${s.botSymbol} ${sig.side.toUpperCase()} score ${sig.score} (adaptive threshold ${adaptive.minScore})`, { ...sig, adaptive });
             if (sig.side !== "none") {
               const already = s.positions.some((p) => p.symbol === s.botSymbol);
               if (already) s = log(s, "decision", "Skip: position already open on symbol");
