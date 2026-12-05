@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+import { appendEvaluationRun, EVALUATION_HISTORY_KEY, MAX_EVALUATION_RUNS, parseEvaluationHistory, serializeEvaluationHistory, summarizeEvaluationRun } from "./evaluation-history";
+import type { CandidateEvaluation } from "./walk-forward";
+
+function evaluation(candidateId: string): CandidateEvaluation {
+  return {
+    candidateId, eligible: true, promoted: true, reason: "Passed gates", totalTrades: 9,
+    medianReturnImprovementPct: 0.8, worstDrawdownPct: 4,
+    folds: [1, 2, 3].map((index) => ({
+      index, startAt: index * 1000, endAt: index * 2000,
+      baseline: { totalReturnPct: 1, maxDrawdownPct: 3, performance: { expectancy: 0.2 }, trades: [{ id: "baseline-trade" } as never] },
+      candidate: { totalReturnPct: 2, maxDrawdownPct: 4, performance: { expectancy: 0.4 }, trades: [{ id: "candidate-trade" } as never] },
+    })),
+  };
+}
+
+function run(id = "run-1") {
+  return summarizeEvaluationRun({
+    id, createdAt: 10_000, dataLabel: "market.csv",
+    candles: Array.from({ length: 100 }, (_, i) => ({ t: i * 60_000 })),
+    baselineProfileId: "baseline-v1", evaluations: [evaluation("candidate-v2")],
+  });
+}
+
+describe("historical evaluation run archive", () => {
+  it("stores only compact fold metrics and round-trips validated summaries", () => {
+    const item = run();
+    expect(item.candleCount).toBe(100);
+    expect(item.sourceNote).toContain("not independently verified");
+    expect("candles" in item).toBe(false);
+    expect("trades" in item.outcomes[0]!).toBe(false);
+    expect(parseEvaluationHistory(serializeEvaluationHistory([item]))).toEqual([item]);
+    expect(EVALUATION_HISTORY_KEY).toBe("yaqoobi-evaluation-history");
+  });
+
+  it("rejects corrupt, oversized, malformed and non-finite history", () => {
+    expect(parseEvaluationHistory("{broken")).toEqual([]);
+    expect(parseEvaluationHistory(JSON.stringify({ runs: [] }))).toEqual([]);
+    const item = run();
+    expect(parseEvaluationHistory(JSON.stringify([{ ...item, candleCount: -1 }]))).toEqual([]);
+    expect(parseEvaluationHistory(JSON.stringify([{ ...item, outcomes: [{ ...item.outcomes[0], worstDrawdownPct: null }] }]))).toEqual([]);
+    expect(() => serializeEvaluationHistory([ { ...item, candleCount: Number.NaN } ])).toThrow();
+  });
+
+  it("keeps newest entries first, de-duplicates ids and caps retention", () => {
+    let history = [run("old")];
+    history = appendEvaluationRun(history, run("new"));
+    history = appendEvaluationRun(history, run("new"));
+    expect(history.map((item) => item.id)).toEqual(["new", "old"]);
+    for (let i = 0; i < MAX_EVALUATION_RUNS + 5; i++) history = appendEvaluationRun(history, run("item-" + i));
+    expect(history).toHaveLength(MAX_EVALUATION_RUNS);
+    expect(history[0]!.id).toBe("item-" + (MAX_EVALUATION_RUNS + 4));
+  });
+
+  it("rejects invalid input metadata and empty candle windows", () => {
+    expect(() => summarizeEvaluationRun({ id: "", createdAt: 1, dataLabel: "x", candles: [], baselineProfileId: "b", evaluations: [evaluation("c")] })).toThrow();
+  });
+});
