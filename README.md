@@ -84,3 +84,7 @@ No coding environment owns the only copy of the project. If one service runs out
 The read-only quote resolver prefers a valid TheTrueTrade perpetual contract price and falls back to Binance USD-M Futures when the contract is missing or TheTrueTrade is unavailable. It returns the selected source and fallback reason. Quotes from different exchanges are never blended. This quote resolver is exposed as a server function; the existing paper dashboard remains explicitly simulated until a separately validated live-data integration is approved.
 
 Backtests use historical Binance USD-M Futures OHLCV candles, not synthetic paper candles. TheTrueTrade public endpoints currently provide contract summaries and order-book snapshots; they are not treated as a historical candle source.
+
+### Backtest validation methodology
+
+The backtest page reports three separate views: the full historical simulation, a chronological 70/30 holdout, and rolling walk-forward folds. In the holdout, the first 70% of candles are indicator warmup/history only and entries are blocked until the final 30% begins. Walk-forward uses fixed strategy parameters with a rolling 50%-history / 20%-test window; it does not optimize parameters or train a machine-learning model. Each fold starts from the configured initial capital, so fold returns are reported independently and are not compounded. Insufficient history fails closed rather than presenting misleading validation metrics. These are historical simulations, not evidence of future profitability.
