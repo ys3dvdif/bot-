@@ -163,6 +163,33 @@ function Page() {
             <p className="mt-3 text-sm text-muted-foreground">{result.marketStructure.explanation}</p>
             <p className="mt-2 text-xs text-muted-foreground">Swing points are confirmed only after two subsequent candles. This reduces repainting but delays pivot confirmation. Structure analysis is contextual evidence, not an entry signal by itself.</p>
           </Panel>
+          <Panel title="Order Blocks & Fair Value Gaps">
+            <div className="grid gap-3 md:grid-cols-2">
+              <div className="rounded-lg border border-border bg-muted/20 p-3">
+                <h3 className="mb-2 text-sm font-semibold">Latest valid Order Block</h3>
+                {result.priceAction.orderBlock ? (
+                  <>
+                    <p className="text-sm font-semibold">{result.priceAction.orderBlock.side.toUpperCase()}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">Zone: {formatPrice(result.priceAction.orderBlock.low)} – {formatPrice(result.priceAction.orderBlock.high)}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Age: {result.priceAction.orderBlock.ageCandles} candles · Formed: {new Date(result.priceAction.orderBlock.formedAt).toLocaleString()}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{result.priceAction.orderBlock.definition}</p>
+                  </>
+                ) : <p className="text-sm text-muted-foreground">No uninvalidated order-block candidate found.</p>}
+              </div>
+              <div className="rounded-lg border border-border bg-muted/20 p-3">
+                <h3 className="mb-2 text-sm font-semibold">Latest unfilled Fair Value Gap</h3>
+                {result.priceAction.fairValueGap ? (
+                  <>
+                    <p className="text-sm font-semibold">{result.priceAction.fairValueGap.side.toUpperCase()}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">Gap: {formatPrice(result.priceAction.fairValueGap.low)} – {formatPrice(result.priceAction.fairValueGap.high)}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Age: {result.priceAction.fairValueGap.ageCandles} candles · Formed: {new Date(result.priceAction.fairValueGap.formedAt).toLocaleString()}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{result.priceAction.fairValueGap.definition}</p>
+                  </>
+                ) : <p className="text-sm text-muted-foreground">No unfilled three-candle gap found.</p>}
+              </div>
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">{result.priceAction.explanation} Full candle ranges define order blocks; FVGs are marked filled once price trades through the far boundary.</p>
+          </Panel>
           {result.noTrade && (
             <div className="rounded-lg border border-border bg-muted/20 p-3 text-sm text-muted-foreground">
               No trade was approved by the strategy. Do not force an entry when trend confirmation, data sufficiency or setup score is missing.
