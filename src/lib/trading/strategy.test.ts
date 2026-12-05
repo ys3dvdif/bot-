@@ -67,13 +67,15 @@ describe("strategy input validation", () => {
       c: 101 + i,
       v: 100 + i,
     }));
-    const signal = evaluate(validCandles, DEFAULT_STRATEGY, higher);
+    const primary = generateCandles("BTC/USDT", "1h", 0, 60_000 * 60 * 360);
+    const signal = evaluate(primary, DEFAULT_STRATEGY, higher);
     expect(signal.htfTrend).toBe("up");
   });
 
   it("fails closed when independent higher-timeframe data is malformed or insufficient", () => {
     const short = validCandles.slice(0, 10);
-    const insufficient = evaluate(validCandles, DEFAULT_STRATEGY, short);
+    const primary = generateCandles("BTC/USDT", "1h", 0, 60_000 * 60 * 360);
+    const insufficient = evaluate(primary, DEFAULT_STRATEGY, short);
     expect(insufficient.side).toBe("none");
     expect(insufficient.reasons[0]).toMatch(/NO_TRADE/);
 
@@ -85,7 +87,7 @@ describe("strategy input validation", () => {
       c: i === 39 ? Number.NaN : 101 + i,
       v: 100 + i,
     }));
-    const invalid = evaluate(validCandles, DEFAULT_STRATEGY, malformed);
+    const invalid = evaluate(primary, DEFAULT_STRATEGY, malformed);
     expect(invalid.side).toBe("none");
     expect(invalid.reasons[0]).toMatch(/NO_TRADE/);
   });
