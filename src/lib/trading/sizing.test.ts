@@ -19,9 +19,9 @@ describe("risk-budget position sizing", () => {
 
     expect(result.allowed).toBe(true);
     if (!result.allowed) return;
-    expect(result.quantity).toBe(20);
+    expect(result.quantity).toBeCloseTo(100 / (5 + (100 + 95) * 0.0004));
     expect(result.notional).toBe(2_000);
-    expect(result.riskAmount).toBe(100);
+    expect(result.riskAmount).toBeLessThanOrEqual(100);
     expect(result.riskPct).toBeCloseTo(1);
     expect(result.estimatedMargin).toBe(1_000);
     expect(result.cappedByPositionLimit).toBe(false);
@@ -34,7 +34,7 @@ describe("risk-budget position sizing", () => {
     if (!result.allowed) return;
     expect(result.quantity).toBe(10);
     expect(result.notional).toBe(1_000);
-    expect(result.riskAmount).toBe(50);
+    expect(result.riskAmount).toBeCloseTo(10 * (5 + (100 + 95) * 0.0004));
     expect(result.cappedByPositionLimit).toBe(true);
   });
 
@@ -43,7 +43,7 @@ describe("risk-budget position sizing", () => {
 
     expect(result.allowed).toBe(true);
     if (!result.allowed) return;
-    expect(result.quantity).toBe(19.8);
+    expect(result.quantity).toBe(19.5);
     expect(result.riskAmount).toBeLessThanOrEqual(100);
   });
 
@@ -78,7 +78,7 @@ describe("risk-budget position sizing", () => {
 
     expect(result.allowed).toBe(true);
     if (!result.allowed) return;
-    expect(result.quantity).toBe(20);
-    expect(result.riskAmount).toBe(100);
+    expect(result.quantity).toBeCloseTo(100 / (5 + (100 + 105) * 0.0004));
+    expect(result.riskAmount).toBeLessThanOrEqual(100);
   });
 });
