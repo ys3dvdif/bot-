@@ -270,6 +270,21 @@ function Page() {
             </div>
           </Panel>
 
+          <Panel title="Trade P&L breakdown">
+            <p className="mb-3 text-xs text-muted-foreground">Trade-level accounting derived from closed positions. Gross P&L is reconstructed before recorded fees and funding; net P&L includes both.</p>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <Metric label="Gross P&L" value={money(result.performance.grossPnl)} positive={result.performance.grossPnl >= 0} />
+              <Metric label="Net P&L" value={money(result.performance.netPnl)} positive={result.performance.netPnl >= 0} />
+              <Metric label="Fees paid" value={money(result.performance.feesPaid)} positive={false} />
+              <Metric label="Expectancy / trade" value={money(result.performance.expectancy)} positive={result.performance.expectancy >= 0} />
+              <Metric label="Average winning trade" value={money(result.performance.averageWin)} positive={result.performance.averageWin >= 0} />
+              <Metric label="Average losing trade" value={money(result.performance.averageLoss)} positive={false} />
+              <Metric label="Best trade" value={money(result.performance.bestTrade)} positive={result.performance.bestTrade >= 0} />
+              <Metric label="Worst trade" value={money(result.performance.worstTrade)} positive={false} />
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">Average holding time: {(result.performance.averageHoldingMs / 3_600_000).toFixed(2)} hours · Net P&L is the sum of closed-trade results and should reconcile with final equity less initial capital, subject to any unclosed/unrealized state at a measurement boundary.</p>
+          </Panel>
+
           <Panel title="Out-of-sample holdout · 70/30">
             <p className="mb-3 text-xs text-muted-foreground">
               The first 70% of candles are indicator/training history only. New positions are blocked until the final 30% begins; no random shuffling is used.
