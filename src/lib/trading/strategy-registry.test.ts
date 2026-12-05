@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_STRATEGY } from "./types";
+import { addStrategyCandidate, completePaperTrial, createStrategyRegistry, observePaperTrial, parseStrategyRegistry, recordCandidateEvaluation, serializeStrategyRegistry, startPaperTrial } from "./strategy-registry";
+import type { CandidateEvaluation } from "./walk-forward";
+
+const pass = (candidateId: string): CandidateEvaluation => ({
+  candidateId, eligible: true, promoted: true, reason: "passed", totalTrades: 12, medianReturnImprovementPct: 1, worstDrawdownPct: 4,
+  folds: [1, 2, 3].map((index) => ({ index, startAt: index * 100, endAt: index * 200,
+    baseline: { totalReturnPct: 1, maxDrawdownPct: 3, performance: { expectancy: 1 }, trades: [{ id: "b" }] },
+    candidate: { totalReturnPct: 2, maxDrawdownPct: 4, performance: { expectancy: 2 }, trades: [{ id: "c" }] } })),
+});
+
+describe("versioned strategy registry", () => {
+  it("keeps immutable snapshots and allocates monotonic versions", () => {
+    const initial = createStrategyRegistry(DEFAULT_STRATEGY, 100);
+    const params = { ...DEFAULT_STRATEGY, minScore: 66 };
+    const next = addStrategyCandidate(initial, "candidate-2", params, 200);
+    params.minScore = 90;
+    expect(initial.profiles[0]!.params.minScore).toBe(60);
+    expect(next.profiles[1]!.params.minScore).toBe(66);
+    expect(next.profiles[1]!.version).toBe(2);
+    expect(next.profiles[1]!.parentId).toBe("baseline-v1");
+  });
+  it("requires walk-forward pass and explicit paper trial approval", () => {
+    let r = createStrategyRegistry(DEFAULT_STRATEGY, 100);
+    r = addStrategyCandidate(r, "candidate-a", { ...DEFAULT_STRATEGY, minScore: 65 }, 200);
+    expect(() => startPaperTrial(r, "candidate-a")).toThrow("has not passed");
+    r = recordCandidateEvaluation(r, "candidate-a", pass("candidate-a"));
+    expect(r.profiles[1]!.status).toBe("eligible");
+    const trial = startPaperTrial(r, "candidate-a");
+    expect(trial.activeProfileId).toBe("candidate-a");
+    expect(trial.profiles[0]!.status).toBe("retired");
+    expect(completePaperTrial(trial, "candidate-a").profiles[1]!.status).toBe("active");
+  });
+  it("rolls back after minimum sample when drawdown or expectancy breaches policy", () => {
+    let r = createStrategyRegistry(DEFAULT_STRATEGY, 100);
+    r = addStrategyCandidate(r, "candidate-a", { ...DEFAULT_STRATEGY, minScore: 65 }, 200);
+    r = startPaperTrial(recordCandidateEvaluation(r, "candidate-a", pass("candidate-a")), "candidate-a");
+    const waiting = observePaperTrial(r, { at: 300, closedTrades: 2, expectancy: -1, drawdownPct: 20 }, { minimumTrades: 5, maximumDrawdownPct: 10 });
+    expect(waiting.changed).toBe(false);
+    const rolled = observePaperTrial(waiting.registry, { at: 400, closedTrades: 5, expectancy: -1, drawdownPct: 8 }, { minimumTrades: 5, maximumDrawdownPct: 10 });
+    expect(rolled.changed).toBe(true);
+    expect(rolled.registry.activeProfileId).toBe("baseline-v1");
+    expect(rolled.registry.trialProfileId).toBeNull();
+    expect(rolled.registry.profiles.find((p) => p.id === "candidate-a")!.status).toBe("rolled_back");
+  });
+  it("rejects mismatched evaluations, overlapping trials and invalid observations", () => {
+    let r = createStrategyRegistry(DEFAULT_STRATEGY, 100);
+    r = addStrategyCandidate(r, "candidate-a", { ...DEFAULT_STRATEGY, minScore: 65 }, 200);
+    expect(() => recordCandidateEvaluation(r, "candidate-a", pass("other"))).toThrow("does not match");
+    r = startPaperTrial(recordCandidateEvaluation(r, "candidate-a", pass("candidate-a")), "candidate-a");
+    expect(() => addStrategyCandidate(r, "candidate-b", DEFAULT_STRATEGY, 300)).toThrow("already in progress");
+    expect(() => observePaperTrial(r, { at: 300, closedTrades: -1, expectancy: 1, drawdownPct: 1 }, { minimumTrades: 5, maximumDrawdownPct: 10 })).toThrow("invalid");
+  });
+  it("round-trips valid state and rejects corrupt or unsupported persisted data", () => {
+    const r = createStrategyRegistry(DEFAULT_STRATEGY, 100);
+    expect(parseStrategyRegistry(serializeStrategyRegistry(r))).toEqual(r);
+    expect(parseStrategyRegistry("{broken")).toBeNull();
+    expect(parseStrategyRegistry(JSON.stringify({ ...r, schemaVersion: 9 }))).toBeNull();
+    expect(parseStrategyRegistry(JSON.stringify({ ...r, activeProfileId: "missing" }))).toBeNull();
+  });
+});
