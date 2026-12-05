@@ -49,7 +49,7 @@ export function analyzeHistoricalDataQuality(candles: Candle[]): HistoricalDataQ
   ).length / deltas.length * 100;
   const gapMultiples = deltas.map((delta) => delta / inferredIntervalMs);
   const gapCount = gapMultiples.filter((multiple) => multiple > 1.5).length;
-  const largestGapIntervals = Math.max(...gapMultiples);
+  const largestGapIntervals = gapMultiples.reduce((largest, value) => Math.max(largest, value), 0);
   const flatCandleCount = candles.filter((candle) =>
     candle.o === candle.h && candle.h === candle.l && candle.l === candle.c
   ).length;
