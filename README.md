@@ -125,6 +125,12 @@ When both `BINANCE_API_KEY` and `BINANCE_API_SECRET` are configured as server-si
 The quote resolver is restricted to TheTrueTrade: buys select its lowest ask and sells select its highest bid. It does not compare venues, switch exchanges, or place orders. This is a read-only top-of-book reference, not a depth-, fee-, or slippage-adjusted execution guarantee.
 
 
+### Conservative self-adaptation in the paper bot
+
+The automatic paper bot includes an explainable performance-feedback filter. It reviews up to the 20 most recent closed paper trades and requires at least eight observations before changing its signal threshold. Four consecutive realized losses raise the minimum signal score by 10 points; negative rolling expectancy or a win rate below 40% raises it by 5 points. The protective threshold is capped at 85 and never falls below the user's configured baseline. With insufficient history, the configured strategy is used unchanged. The decision and sample statistics are recorded in the bot log.
+
+This is deliberately bounded adaptation, not a claim of autonomous intelligence or guaranteed improvement. It does not rewrite code, tune dozens of parameters against the same historical sample, increase leverage, relax risk limits, or authorize live orders. Positive results do not automatically loosen the user's configured threshold. Any future model training must use time-separated validation, out-of-sample tests, versioned models, and a paper-only promotion gate before it can affect decisions.
+
 ### Paper risk controls
 
 Manual and automatic paper orders pass through the same deterministic risk engine. The engine enforces both a maximum position notional and a configurable maximum planned loss at the protective stop, expressed as a percentage of account equity. Automatic paper sizing uses that same per-trade risk budget and rounds quantity down when a contract quantity step is known. The daily-loss baseline rolls at UTC midnight on the first observed tick of the new day. The Risk Controls page exposes these limits and an emergency stop that halts the paper bot, clears pending proposals, closes simulated positions, and blocks new orders until reset. These controls govern the local paper simulator only; they do not establish TheTrueTrade account or order connectivity.
