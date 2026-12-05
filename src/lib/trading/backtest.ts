@@ -196,8 +196,8 @@ export function runBacktest(candles: Candle[], p: StrategyParams, cfg: BacktestC
         equity -= entryFee;
         const maintenanceRate = maintenanceMarginPct / 100;
         const liquidationPrice = bracketLiquidation?.price ?? (sig.side === "long"
-          ? entry * (1 - 1 / cfg.leverage + maintenanceRate)
-          : entry * (1 + 1 / cfg.leverage - maintenanceRate));
+          ? entry * (1 - 1 / cfg.leverage) / (1 - maintenanceRate)
+          : entry * (1 + 1 / cfg.leverage) / (1 + maintenanceRate));
         const nextFundingAt = (Math.floor(c.t / (8 * 60 * 60 * 1000)) + 1) * 8 * 60 * 60 * 1000;
         pos = { side: sig.side, qty, entry, stop: sig.stop, tp: sig.takeProfit, openedAt: c.t, fees: entryFee, fundingPaid: 0, nextFundingAt, liquidationPrice };
       }
