@@ -8,7 +8,7 @@ const contracts = () => response([{
   last_price: "10", bid: "9.97", ask: "9.99",
 }]);
 const book = (bids = [["9.97", "2"], ["9.96", "4"]], asks = [["9.99", "3"], ["10.01", "1"]]) =>
-  response({ ticker_id: "BTCUSDT-PERP", timestamp: 1_800_000_000_000, bids, asks });
+  response({ ticker_id: "BTCUSDT-PERP", timestamp: Date.now(), bids, asks });
 
 describe("TheTrueTrade-only top-of-book quote", () => {
   it("uses the lowest ask for a buy from the TheTrueTrade order book", async () => {
