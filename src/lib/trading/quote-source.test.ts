@@ -59,6 +59,13 @@ describe("TheTrueTrade-only top-of-book quote", () => {
     })).rejects.toThrow("30-second");
   });
 
+  it("rejects unsupported quote sides before making network requests", async () => {
+    const fetcher = async () => { throw new Error("fetch must not be called"); };
+    await expect(fetchPreferredQuote("BTC/USDT", {
+      side: "hold" as "buy", theTrueTradeFetcher: fetcher, now: () => NOW,
+    })).rejects.toThrow("Invalid quote side");
+  });
+
   it("rejects invalid symbols", async () => {
     await expect(fetchPreferredQuote("BTCUSDT")).rejects.toThrow("Invalid quote symbol");
   });
