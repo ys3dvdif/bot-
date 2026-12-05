@@ -80,7 +80,8 @@ function MarketsPage() {
                   <th className="py-3 pr-4 text-right">Bid</th><th className="py-3 pr-4 text-right">Ask</th>
                   <th className="py-3 pr-4 text-right">24h high</th><th className="py-3 pr-4 text-right">24h low</th>
                   <th className="py-3 pr-4 text-right">Index</th><th className="py-3 pr-4 text-right">Open interest USD</th>
-                  <th className="py-3 pr-4 text-right">Funding</th><th className="py-3 pr-4 text-right">Next funding</th><th className="py-3 text-right">Funding time</th>
+                  <th className="py-3 pr-4 text-right">Funding</th><th className="py-3 pr-4 text-right">Next funding</th><th className="py-3 pr-4 text-right">Funding time</th>
+                  <th className="py-3 pr-4 text-right">Contract type</th><th className="py-3 pr-4 text-right">Product type</th><th className="py-3 text-right">Price currency</th>
                 </tr>
               </thead>
               <tbody>
@@ -98,7 +99,10 @@ function MarketsPage() {
                     <td className="num py-3 pr-4 text-right">{price(market.openInterestUsd)}</td>
                     <td className="num py-3 pr-4 text-right">{market.fundingRate == null ? "—" : `${(market.fundingRate * 100).toFixed(4)}%`}</td>
                     <td className="num py-3 pr-4 text-right">{market.nextFundingRate == null ? "—" : `${(market.nextFundingRate * 100).toFixed(4)}%`}</td>
-                    <td className="num py-3 text-right">{market.nextFundingAt == null ? "—" : new Date(market.nextFundingAt).toLocaleTimeString()}</td>
+                    <td className="num py-3 pr-4 text-right">{market.nextFundingAt == null ? "—" : new Date(market.nextFundingAt).toLocaleTimeString()}</td>
+                    <td className="py-3 pr-4 text-right">{market.contractType ?? "—"}</td>
+                    <td className="py-3 pr-4 text-right">{market.productType ?? "—"}</td>
+                    <td className="py-3 text-right">{market.contractPriceCurrency ?? "—"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -110,6 +114,27 @@ function MarketsPage() {
             Source: TheTrueTrade public contracts feed · Fetched at {new Date(marketsQuery.data.fetchedAt).toLocaleTimeString()}
           </p>
         )}
+      </Panel>
+
+      <Panel title="TheTrueTrade · Contract Risk Limits">
+        <div className="space-y-2 text-sm">
+          <p>
+            TheTrueTrade documents contract-specific risk tiers with position-value bands, maximum leverage, and maintenance-margin rates.
+            These limits are not included in the currently documented public contracts/order-book API response, so this dashboard does not invent or substitute values.
+          </p>
+          <div className="grid gap-2 rounded-md border border-border bg-muted/20 p-3 sm:grid-cols-3">
+            <div><p className="text-xs text-muted-foreground">Maximum leverage</p><p className="font-semibold">Not exposed by public API</p></div>
+            <div><p className="text-xs text-muted-foreground">Maintenance-margin tiers</p><p className="font-semibold">Not exposed by public API</p></div>
+            <div><p className="text-xs text-muted-foreground">Risk-limit position bands</p><p className="font-semibold">Not exposed by public API</p></div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Until TheTrueTrade publishes an authenticated or public endpoint for these values, use its official contract details page as the source of truth.
+            Binance leverage brackets are never treated as TheTrueTrade rules.
+          </p>
+          <a className="text-sm text-primary underline underline-offset-4" href="https://www.thetruetrade.io/ar/web3/docs/contract-specifications" target="_blank" rel="noreferrer">
+            TheTrueTrade official Contract Specifications and Risk Limit guide
+          </a>
+        </div>
       </Panel>
 
       {selected && (
@@ -155,7 +180,7 @@ function MarketsPage() {
 
       <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/20 p-3 text-xs text-muted-foreground">
         <Activity className="mt-0.5 h-4 w-4 shrink-0" />
-        This page only reads public market data. It cannot place, cancel, or modify orders. Preferred quotes use TheTrueTrade first and Binance USD-M Futures as fallback; order-book snapshots remain TheTrueTrade-only. Historical backtests use Binance USD-M Futures candles. The paper dashboard and strategy simulation remain synthetic and are clearly separate from these exchange feeds. Last traded and index prices must not be treated as mark price.
+        This page only reads public market data. It cannot place, cancel, or modify orders. TheTrueTrade is the primary exchange integration; Binance USD-M Futures is a secondary research source for historical backtests and fallback quotes only. Order-book snapshots remain TheTrueTrade-only. Contract-specific max leverage and maintenance-margin tiers are not available through the documented public API and are never inferred from Binance. The paper dashboard and strategy simulation remain synthetic and separate from these exchange feeds. Last traded and index prices must not be treated as mark price.
       </div>
       <RiskNotice />
     </div>
