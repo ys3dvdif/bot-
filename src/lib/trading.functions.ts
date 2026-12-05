@@ -303,14 +303,15 @@ export const getBinanceFuturesCandles = createServerFn({ method: "GET" })
   });
 
 
-/** Preferred read-only perpetual quote: TheTrueTrade first, Binance fallback. */
+/** Read-only best top-of-book quote comparison; buys use asks and sells use bids. */
 export const getPreferredMarketQuote = createServerFn({ method: "GET" })
   .inputValidator((d) => z.object({
     symbol: z.string().regex(/^[A-Z0-9]{2,20}\/[A-Z0-9]{2,10}$/),
+    side: z.enum(["buy", "sell"]).default("buy"),
   }).parse(d))
   .handler(async ({ data }) => {
     try {
-      return { ok: true as const, quote: await fetchPreferredQuote(data.symbol) };
+      return { ok: true as const, quote: await fetchPreferredQuote(data.symbol, { side: data.side }) };
     } catch (error) {
       return {
         ok: false as const,
