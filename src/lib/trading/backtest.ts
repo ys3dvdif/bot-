@@ -204,5 +204,7 @@ export function runBacktest(candles: Candle[], p: StrategyParams, cfg: BacktestC
     maxDrawdownPct: maxDd,
     winRatePct: trades.length ? (wins.length / trades.length) * 100 : 0,
     profitFactor: grossLoss > 0 ? grossWin / grossLoss : grossWin > 0 ? Infinity : 0,
+    fundingPaid: totalFundingPaid,
+    liquidationCount,
   };
 }
