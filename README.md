@@ -141,3 +141,10 @@ The Markets page resolves buy references from the lowest ask and sell references
 
 
 The quote resolver also enforces a stricter 30-second maximum age for a quote used as an execution reference (the general order-book display has its own broader stale-data guard). It returns the exchange-provided timestamp and quantity available at the selected best price. The UI labels this as a reference only; it does not imply a guaranteed fill or place orders.
+
+
+### Closed-candle market-regime intelligence
+
+The signal engine now classifies the supplied closed-candle history as an uptrend, downtrend, range, high-volatility regime, or insufficient data. It uses normalized ATR, fast/slow EMA separation, and the slow EMA's recent slope; it does not inspect future candles or mutate market history. The current trend-following signal path blocks entries when normalized ATR reaches 2.5%, requires 10 additional score points in a range, and fails closed when the regime cannot be measured. The thresholds are conservative initial heuristics, not learned constants or proof of profitability; they must be assessed on time-separated out-of-sample data before tuning.
+
+**Important data boundary:** the current paper simulator still generates synthetic candles. TheTrueTrade's documented public market endpoints provide contract listings and order books, not the historical OHLCV stream needed to run this strategy as a genuine live-data learning system. Therefore regime detection and adaptive feedback are currently tested on supplied/simulated candle and paper-trade histories; do not label those results as TheTrueTrade live-market learning. Live execution remains disabled.
