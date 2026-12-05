@@ -5,7 +5,7 @@ import * as backtest from "./backtest";
 
 vi.mock("./backtest", () => ({ runBacktest: vi.fn() }));
 const mockedRun = vi.mocked(backtest.runBacktest);
-const candles = Array.from({ length: 200 }, (_, i) => ({ t: i * 60_000, o: 100, h: 101, l: 99, c: 100 + i * 0.01, v: 1000 }));
+const candles = Array.from({ length: 200 }, (_, i) => ({ t: i * 60_000, o: 100, h: 105, l: 95, c: 100 + i * 0.01, v: 1000 }));
 const config = { initialCapital: 10_000, positionPct: 10, leverage: 1, feePct: 0.04, slippagePct: 0.1 };
 const result = (ret: number, dd: number, expectancy: number, count = 4) => ({
   totalReturnPct: ret, maxDrawdownPct: dd, performance: { expectancy }, trades: Array.from({ length: count }, (_, i) => ({ id: String(i) })),
