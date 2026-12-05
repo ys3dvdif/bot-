@@ -139,13 +139,13 @@ function MarketsPage() {
       </Panel>
 
       {selected && (
-        <Panel title={`Best Top-of-Book · ${selected}`}>
+        <Panel title={`TheTrueTrade Best Top-of-Book · ${selected}`}>
           <div className="mb-3 flex gap-2">
-            <Button size="sm" variant={quoteSide === "buy" ? "default" : "outline"} onClick={() => setQuoteSide("buy")}>Buy · Compare asks</Button>
-            <Button size="sm" variant={quoteSide === "sell" ? "default" : "outline"} onClick={() => setQuoteSide("sell")}>Sell · Compare bids</Button>
+            <Button size="sm" variant={quoteSide === "buy" ? "default" : "outline"} onClick={() => setQuoteSide("buy")}>Buy · TheTrueTrade asks</Button>
+            <Button size="sm" variant={quoteSide === "sell" ? "default" : "outline"} onClick={() => setQuoteSide("sell")}>Sell · TheTrueTrade bids</Button>
           </div>
           {preferredQuery.isLoading ? (
-            <p className="py-4 text-sm text-muted-foreground">Resolving preferred quote…</p>
+            <p className="py-4 text-sm text-muted-foreground">Loading TheTrueTrade order book quote…</p>
           ) : preferredQuery.data?.ok === false ? (
             <p className="py-4 text-sm text-destructive">{preferredQuery.data.error}</p>
           ) : preferredQuery.data?.ok ? (
@@ -153,10 +153,10 @@ function MarketsPage() {
               <div><p className="text-xs text-muted-foreground">{quoteSide === "buy" ? "Lowest ask" : "Highest bid"}</p><p className="num text-lg font-semibold">{price(preferredQuery.data.quote.price)}</p></div>
               <div><p className="text-xs text-muted-foreground">Selected source</p><p className="text-sm font-semibold">{preferredQuery.data.quote.source}</p></div>
               <div><p className="text-xs text-muted-foreground">Fetched at</p><p className="text-sm">{new Date(preferredQuery.data.quote.fetchedAt).toLocaleTimeString()}</p></div>
-              <div><p className="text-xs text-muted-foreground">Selection</p><p className="text-xs">{preferredQuery.data.quote.selectionRule === "best_top_of_book" ? "Best available top-of-book" : "—"}</p></div>
+              <div><p className="text-xs text-muted-foreground">Selection</p><p className="text-xs">{preferredQuery.data.quote.selectionRule === "thetruetrade_orderbook_best_level" ? "TheTrueTrade order-book best level" : "—"}</p></div>
             </div>
           ) : null}
-          <p className="mt-3 text-xs text-muted-foreground">Buy: lowest published ask. Sell: highest published bid. Exact ties select Binance. This compares top-of-book only; it does not account for full depth, fees, slippage, or guarantee execution. Read-only; no orders are sent.</p>
+          <p className="mt-3 text-xs text-muted-foreground">Source: TheTrueTrade public order book only. Buy uses the lowest ask; sell uses the highest bid. This is a top-of-book reference, not an execution guarantee; fees, slippage, and available depth beyond the displayed levels still matter. Read-only; no orders are sent.</p>
         </Panel>
       )}
 
