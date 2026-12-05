@@ -167,13 +167,15 @@ function Page() {
                 <p className="mt-2 text-xs text-muted-foreground">Awaiting historical walk-forward evaluation. Not eligible for a paper trial yet.</p>
               )}
               {profile.evaluation && (
-                <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-muted-foreground sm:grid-cols-4">
-                  <span>Folds: {profile.evaluation.folds.length}</span>
-                  <span>Return improvement: {profile.evaluation.medianReturnImprovementPct.toFixed(2)}%</span>
-                  <span>Worst drawdown: {profile.evaluation.worstDrawdownPct.toFixed(2)}%</span>
-                  <span>Trades: {profile.evaluation.folds.reduce((n, fold) => n + fold.candidate.trades.length, 0)}</span>
-                </div>
-                <p className="mt-2 text-xs text-muted-foreground">{profile.evaluation.reason}</p>
+                <>
+                  <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-muted-foreground sm:grid-cols-4">
+                    <span>Folds: {profile.evaluation.folds.length}</span>
+                    <span>Return improvement: {profile.evaluation.medianReturnImprovementPct.toFixed(2)}%</span>
+                    <span>Worst drawdown: {profile.evaluation.worstDrawdownPct.toFixed(2)}%</span>
+                    <span>Trades: {profile.evaluation.folds.reduce((n, fold) => n + fold.candidate.trades.length, 0)}</span>
+                  </div>
+                  <p className="mt-2 text-xs text-muted-foreground">{profile.evaluation.reason}</p>
+                </>
               )}
               {profile.status === "eligible" && !trial && (
                 <div className="mt-3">
