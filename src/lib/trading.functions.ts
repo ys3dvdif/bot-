@@ -4,6 +4,7 @@ import { credentialStatus, createPaperAdapter } from "./exchange.server";
 import { runBacktest } from "./trading/backtest";
 import { DEFAULT_STRATEGY, type Timeframe } from "./trading/types";
 import { fetchTheTrueTradeContracts, fetchTheTrueTradeOrderBook } from "./trading/thetruetrade";
+import { fetchBinanceUsdMFuturesCandles } from "./trading/binance-futures";
 
 export const getCredentialStatus = createServerFn({ method: "GET" }).handler(async () => credentialStatus());
 
@@ -126,6 +127,30 @@ export const getTheTrueTradeOrderBook = createServerFn({ method: "GET" })
         ok: false as const,
         source: "TheTrueTrade",
         error: error instanceof Error ? error.message : "Order-book data is unavailable",
+      };
+    }
+  });
+
+
+/** Public Binance USD-M perpetual OHLCV for research/backtesting only. */
+export const getBinanceFuturesCandles = createServerFn({ method: "GET" })
+  .inputValidator((d) => z.object({
+    symbol: z.string().regex(/^[A-Z0-9]{2,20}\/[A-Z0-9]{2,10}$/),
+    timeframe: z.enum(["5m", "15m", "1h", "4h", "1d"]),
+    from: z.number().int().nonnegative(),
+    to: z.number().int().positive(),
+  }).refine((value) => value.to > value.from, "End time must be after start time").parse(d))
+  .handler(async ({ data }) => {
+    try {
+      const candles = await fetchBinanceUsdMFuturesCandles(data.symbol, data.timeframe as Timeframe, data.from, data.to);
+      return { ok: true as const, source: "Binance USD-M Futures", fetchedAt: Date.now(), candles };
+    } catch (error) {
+      return {
+        ok: false as const,
+        source: "Binance USD-M Futures",
+        fetchedAt: Date.now(),
+        candles: [],
+        error: error instanceof Error ? error.message : "Candle data is unavailable",
       };
     }
   });
