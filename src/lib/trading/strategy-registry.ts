@@ -44,19 +44,26 @@ export function updateActiveStrategy(r: StrategyRegistry, params: StrategyParams
   return { ...retired, nextVersion: r.nextVersion + 1, activeProfileId: id, profiles: [...retired.profiles, profile], lastDecision: `Manual settings saved as immutable strategy version ${id}` };
 }
 
-export function recordCandidateEvaluation(r: StrategyRegistry, id: string, e: CandidateEvaluation): StrategyRegistry {
-  const p = r.profiles.find((x) => x.id === id);
-  if (!p || p.status !== "candidate") throw new Error("Only a registered candidate can be evaluated");
-  if (e.candidateId !== id) throw new Error("Evaluation candidate id does not match profile");
-  const passed = e.promoted === true && e.eligible === true && Number.isFinite(e.medianReturnImprovementPct) &&
-    Number.isFinite(e.worstDrawdownPct) && e.folds.length >= 2 &&
+function hasPassedEvaluation(e: CandidateEvaluation | null | undefined): e is CandidateEvaluation {
+  return !!e && e.promoted === true && e.eligible === true &&
+    Number.isFinite(e.medianReturnImprovementPct) && Number.isFinite(e.worstDrawdownPct) && e.worstDrawdownPct >= 0 &&
+    Number.isInteger(e.totalTrades) && e.totalTrades > 0 && Array.isArray(e.folds) && e.folds.length >= 2 &&
     Number.isInteger(e.minimumPositiveReturnFolds) && e.minimumPositiveReturnFolds >= 1 && e.minimumPositiveReturnFolds <= e.folds.length &&
     Number.isInteger(e.positiveReturnFolds) && e.positiveReturnFolds >= e.minimumPositiveReturnFolds && e.positiveReturnFolds <= e.folds.length &&
     Number.isFinite(e.maximumFoldUnderperformancePct) && e.maximumFoldUnderperformancePct >= 0 &&
     Number.isFinite(e.worstFoldReturnImprovementPct) && e.worstFoldReturnImprovementPct >= -e.maximumFoldUnderperformancePct &&
-    e.folds.every((f) =>
-      Number.isFinite(f.candidate.totalReturnPct) && Number.isFinite(f.candidate.maxDrawdownPct) &&
-      Number.isFinite(f.candidate.performance.expectancy) && f.candidate.trades.length > 0);
+    e.folds.every((f, index) => f.index === index + 1 && Number.isFinite(f.startAt) && Number.isFinite(f.endAt) && f.startAt < f.endAt &&
+      [f.baseline.totalReturnPct, f.baseline.maxDrawdownPct, f.baseline.performance.expectancy,
+        f.candidate.totalReturnPct, f.candidate.maxDrawdownPct, f.candidate.performance.expectancy].every(Number.isFinite) &&
+      f.baseline.maxDrawdownPct >= 0 && f.candidate.maxDrawdownPct >= 0 &&
+      Array.isArray(f.baseline.trades) && Array.isArray(f.candidate.trades) && f.candidate.trades.length > 0);
+}
+
+export function recordCandidateEvaluation(r: StrategyRegistry, id: string, e: CandidateEvaluation): StrategyRegistry {
+  const p = r.profiles.find((x) => x.id === id);
+  if (!p || p.status !== "candidate") throw new Error("Only a registered candidate can be evaluated");
+  if (e.candidateId !== id) throw new Error("Evaluation candidate id does not match profile");
+  const passed = hasPassedEvaluation(e);
   const evaluation = { ...e, folds: e.folds.map((f) => ({ ...f, baseline: { ...f.baseline, performance: { ...f.baseline.performance }, trades: [...f.baseline.trades] }, candidate: { ...f.candidate, performance: { ...f.candidate.performance }, trades: [...f.candidate.trades] } })) };
   return { ...replaceProfile(r, { ...p, status: passed ? "eligible" : "retired", evaluation }),
     lastDecision: passed ? `Candidate ${id} passed walk-forward; awaiting paper trial approval` : `Candidate ${id} rejected by walk-forward gates` };
@@ -65,7 +72,7 @@ export function recordCandidateEvaluation(r: StrategyRegistry, id: string, e: Ca
 export function startPaperTrial(r: StrategyRegistry, id: string): StrategyRegistry {
   if (r.trialProfileId) throw new Error("A paper trial is already in progress");
   const candidate = r.profiles.find((p) => p.id === id);
-  if (!candidate || candidate.status !== "eligible" || !candidate.evaluation?.promoted) throw new Error("Candidate has not passed walk-forward evaluation");
+  if (!candidate || candidate.status !== "eligible" || !hasPassedEvaluation(candidate.evaluation)) throw new Error("Candidate has not passed walk-forward evaluation");
   const active = r.profiles.find((p) => p.id === r.activeProfileId);
   if (!active || active.status !== "active") throw new Error("Current active profile is invalid");
   let next = replaceProfile(r, { ...active, status: "retired" });
@@ -110,7 +117,8 @@ export function parseStrategyRegistry(raw: string | null): StrategyRegistry | nu
     if (v.schemaVersion !== 1 || !Number.isSafeInteger(v.nextVersion) || v.nextVersion < 2 || !Array.isArray(v.profiles) ||
       !Array.isArray(v.observations) || typeof v.activeProfileId !== "string" || !v.profiles.length ||
       !v.profiles.every((p) => p && typeof p.id === "string" && Number.isSafeInteger(p.version) && p.version > 0 && validTime(p.createdAt) && validParams(p.params) &&
-        ["candidate", "eligible", "paper_trial", "active", "retired", "rolled_back"].includes(p.status)) ||
+        ["candidate", "eligible", "paper_trial", "active", "retired", "rolled_back"].includes(p.status) &&
+        (p.status !== "eligible" && p.status !== "paper_trial" || hasPassedEvaluation(p.evaluation))) ||
       new Set(v.profiles.map((p) => p.id)).size !== v.profiles.length ||
       !v.profiles.some((p) => p.id === v.activeProfileId && (p.status === "active" || p.status === "paper_trial")) ||
       (v.trialProfileId !== null && (!v.profiles.some((p) => p.id === v.trialProfileId && p.status === "paper_trial") || v.activeProfileId !== v.trialProfileId)) ||
