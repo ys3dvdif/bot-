@@ -20,12 +20,15 @@ describe("Binance USD-M futures candles", () => {
     expect(url.searchParams.get("interval")).toBe("5m");
   });
 
-  it("paginates without duplicating candle timestamps", async () => {
+  it("paginates full pages without duplicating candle timestamps", async () => {
+    const firstPage = Array.from({ length: 1_500 }, (_, i) => row(i * 300_000));
     const fetcher = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(response([row(0), row(300_000)]))
-      .mockResolvedValueOnce(response([row(600_000)]));
-    const candles = await fetchBinanceUsdMFuturesCandles("ETH/USDT", "5m", 0, 600_000, fetcher);
-    expect(candles.map((c) => c.t)).toEqual([0, 300_000, 600_000]);
+      .mockResolvedValueOnce(response(firstPage))
+      .mockResolvedValueOnce(response([row(1_500 * 300_000)]));
+    const candles = await fetchBinanceUsdMFuturesCandles("ETH/USDT", "5m", 0, 1_500 * 300_000, fetcher);
+    expect(candles).toHaveLength(1_501);
+    expect(candles[0].t).toBe(0);
+    expect(candles.at(-1)?.t).toBe(1_500 * 300_000);
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
