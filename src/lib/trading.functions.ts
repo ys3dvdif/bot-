@@ -6,6 +6,9 @@ import { DEFAULT_STRATEGY, TIMEFRAME_MS, type Timeframe } from "./trading/types"
 import { evaluate } from "./trading/strategy";
 import { analyzeMarketStructure } from "./trading/market-structure";
 import { analyzePriceAction } from "./trading/price-action";
+import { analyzeLiquidityPools } from "./trading/liquidity-pools";
+import { analyzeFibonacci } from "./trading/fibonacci";
+import { analyzeIchimoku } from "./trading/ichimoku";
 import { fetchTheTrueTradeContracts, fetchTheTrueTradeOrderBook } from "./trading/thetruetrade";
 import { fetchBinanceUsdMFuturesCandles } from "./trading/binance-futures";
 import { fetchPreferredQuote } from "./trading/quote-source";
@@ -108,6 +111,9 @@ export const getMultiTimeframeSignal = createServerFn({ method: "POST" })
     const signal = evaluate(primary, { ...DEFAULT_STRATEGY, ...data.strategy }, higher);
     const marketStructure = analyzeMarketStructure(primary);
     const priceAction = analyzePriceAction(primary);
+    const liquidityPools = analyzeLiquidityPools(primary);
+    const fibonacci = analyzeFibonacci(primary);
+    const ichimoku = analyzeIchimoku(primary);
     return {
       ok: true as const,
       source: "Binance USD-M Futures",
