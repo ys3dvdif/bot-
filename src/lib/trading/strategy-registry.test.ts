@@ -4,7 +4,7 @@ import { addStrategyCandidate, completePaperTrial, createStrategyRegistry, obser
 import type { CandidateEvaluation } from "./walk-forward";
 
 const pass = (candidateId: string): CandidateEvaluation => ({
-  candidateId, eligible: true, promoted: true, reason: "passed", totalTrades: 12, medianReturnImprovementPct: 1, worstDrawdownPct: 4, positiveReturnFolds: 3, worstFoldReturnImprovementPct: 1,
+  candidateId, eligible: true, promoted: true, reason: "passed", totalTrades: 12, medianReturnImprovementPct: 1, worstDrawdownPct: 4, positiveReturnFolds: 3, worstFoldReturnImprovementPct: 1, minimumPositiveReturnFolds: 2, maximumFoldUnderperformancePct: 5,
   folds: [1, 2, 3].map((index) => ({ index, startAt: index * 100, endAt: index * 200,
     baseline: { totalReturnPct: 1, maxDrawdownPct: 3, performance: { expectancy: 1 }, trades: [{ id: "b" } as never] },
     candidate: { totalReturnPct: 2, maxDrawdownPct: 4, performance: { expectancy: 2 }, trades: [{ id: "c" } as never] } })),
@@ -40,6 +40,14 @@ describe("versioned strategy registry", () => {
     expect(trial.activeProfileId).toBe("candidate-a");
     expect(trial.profiles[0]!.status).toBe("retired");
     expect(completePaperTrial(trial, "candidate-a").profiles[1]!.status).toBe("active");
+  });
+  it("rejects a claimed pass without valid fold consistency evidence", () => {
+    let r = createStrategyRegistry(DEFAULT_STRATEGY, 100);
+    r = addStrategyCandidate(r, "candidate-invalid-consistency", { ...DEFAULT_STRATEGY, minScore: 65 }, 200);
+    const invalid = { ...pass("candidate-invalid-consistency"), positiveReturnFolds: 0 };
+    r = recordCandidateEvaluation(r, "candidate-invalid-consistency", invalid);
+    expect(r.profiles[1]!.status).toBe("retired");
+    expect(() => startPaperTrial(r, "candidate-invalid-consistency")).toThrow("has not passed");
   });
   it("rolls back after minimum sample when drawdown or expectancy breaches policy", () => {
     let r = createStrategyRegistry(DEFAULT_STRATEGY, 100);
