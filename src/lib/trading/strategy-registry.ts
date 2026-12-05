@@ -49,7 +49,12 @@ export function recordCandidateEvaluation(r: StrategyRegistry, id: string, e: Ca
   if (!p || p.status !== "candidate") throw new Error("Only a registered candidate can be evaluated");
   if (e.candidateId !== id) throw new Error("Evaluation candidate id does not match profile");
   const passed = e.promoted === true && e.eligible === true && Number.isFinite(e.medianReturnImprovementPct) &&
-    Number.isFinite(e.worstDrawdownPct) && e.folds.length >= 2 && e.folds.every((f) =>
+    Number.isFinite(e.worstDrawdownPct) && e.folds.length >= 2 &&
+    Number.isInteger(e.minimumPositiveReturnFolds) && e.minimumPositiveReturnFolds >= 1 && e.minimumPositiveReturnFolds <= e.folds.length &&
+    Number.isInteger(e.positiveReturnFolds) && e.positiveReturnFolds >= e.minimumPositiveReturnFolds && e.positiveReturnFolds <= e.folds.length &&
+    Number.isFinite(e.maximumFoldUnderperformancePct) && e.maximumFoldUnderperformancePct >= 0 &&
+    Number.isFinite(e.worstFoldReturnImprovementPct) && e.worstFoldReturnImprovementPct >= -e.maximumFoldUnderperformancePct &&
+    e.folds.every((f) =>
       Number.isFinite(f.candidate.totalReturnPct) && Number.isFinite(f.candidate.maxDrawdownPct) &&
       Number.isFinite(f.candidate.performance.expectancy) && f.candidate.trades.length > 0);
   const evaluation = { ...e, folds: e.folds.map((f) => ({ ...f, baseline: { ...f.baseline, performance: { ...f.baseline.performance }, trades: [...f.baseline.trades] }, candidate: { ...f.candidate, performance: { ...f.candidate.performance }, trades: [...f.candidate.trades] } })) };
