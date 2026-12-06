@@ -257,6 +257,7 @@ function MarketsPage() {
                   <span className="text-xs text-muted-foreground">{selectedHistory.length} saved snapshots</span>
                 </div>
                 {selectedHistory.length >= 2 ? (
+                  <>
                   <div className="mt-3 space-y-2">
                     {forwardMetrics.map((metric) => (
                       <div key={metric.horizon + "-" + metric.pressure} className="grid grid-cols-2 gap-2 border-b border-border/60 pb-2 text-xs last:border-0 sm:grid-cols-5">
@@ -283,6 +284,7 @@ function MarketsPage() {
                     </div>
                     <p className="mt-2 text-xs text-muted-foreground">Greedy non-overlapping windows reduce reuse of future snapshots within each pressure/horizon group. Different pressure groups can still overlap; this is a sensitivity check, not proof of independent samples or predictive edge.</p>
                   </div>
+                  </>
                 ) : (
                   <p className="mt-2 text-xs text-muted-foreground">Collecting snapshots. Forward outcomes appear after enough later observations are available.</p>
                 )}
