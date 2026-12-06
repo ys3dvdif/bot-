@@ -25,7 +25,7 @@ function evaluation(candidateId: string, promoted: boolean, improvement: number)
 function run(id: string, createdAt: number, label: string, result: CandidateEvaluation, feePct = 0.04) {
   return summarizeEvaluationRun({
     id, createdAt, dataLabel: label,
-    candles: Array.from({ length: 100 }, (_, i) => ({ t: i * 60_000 })),
+    candles: Array.from({ length: 100 }, (_, i) => ({ t: i * 60_000, o: 100, h: 102, l: 99, c: 101, v: 10 })),
     baselineProfileId: "baseline-v1", evaluations: [result],
     policy: {
       initialCapital: 10000, positionPct: 10, leverage: 1, feePct,
