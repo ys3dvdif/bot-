@@ -261,8 +261,7 @@ function Page() {
               <span>Slippage: {slippagePct}% per fill</span>
               <span>Position cap: {positionPct}%</span>
               <span>Leverage: {leverage}x</span>
-              <span>Historical funding settlements: {result.fundingEventCount.toLocaleString()}</span>
-              <span>Maintenance: {result.marginModel === "account-brackets-current" ? "current account tiers (applied retrospectively)" : `${maintenanceMarginPct}% (assumed)`}</span>
+              <span>Maintenance: {`${maintenanceMarginPct}% (manual assumption)`}</span>
               <span>Liquidation fee: {liquidationFeePct}% (assumed)</span>
             </div>
           </Panel>
