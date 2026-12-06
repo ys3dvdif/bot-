@@ -1,0 +1,133 @@
+import type { OrderBookIntelligence } from "./orderbook-intelligence";
+
+export const ORDER_BOOK_HISTORY_KEY = "yaqoobi-ttt-orderbook-history";
+export const MAX_ORDER_BOOK_OBSERVATIONS = 5_000;
+export const ORDER_BOOK_FORWARD_HORIZONS = [1, 3, 6] as const;
+
+export type OrderBookObservation = {
+  tickerId: string;
+  timestamp: number;
+  midPrice: number;
+  pressure: "buy_pressure" | "sell_pressure" | "balanced";
+  imbalance: number;
+  micropriceEdgeBps: number;
+  spreadBps: number;
+};
+
+export type OrderBookForwardMetric = {
+  horizon: number;
+  pressure: OrderBookObservation["pressure"];
+  samples: number;
+  averageForwardReturnPct: number | null;
+  medianForwardReturnPct: number | null;
+  directionalHitRatePct: number | null;
+};
+
+function validObservation(value: unknown): value is OrderBookObservation {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Partial<OrderBookObservation>;
+  return typeof item.tickerId === "string" && /^[A-Z0-9]+-PERP$/.test(item.tickerId) &&
+    Number.isSafeInteger(item.timestamp) && (item.timestamp ?? -1) >= 0 &&
+    Number.isFinite(item.midPrice) && (item.midPrice ?? 0) > 0 &&
+    ["buy_pressure", "sell_pressure", "balanced"].includes(item.pressure ?? "") &&
+    Number.isFinite(item.imbalance) && Math.abs(item.imbalance ?? 2) <= 1 &&
+    Number.isFinite(item.micropriceEdgeBps) && Number.isFinite(item.spreadBps) && (item.spreadBps ?? -1) >= 0;
+}
+
+export function createOrderBookObservation(
+  tickerId: string,
+  intelligence: OrderBookIntelligence,
+  timestamp: number,
+): OrderBookObservation | null {
+  if (!/^[A-Z0-9]+-PERP$/.test(tickerId) || intelligence.quality !== "fresh" ||
+      intelligence.pressure === "insufficient_depth" || !Number.isSafeInteger(timestamp) ||
+      intelligence.midPrice == null || intelligence.imbalance == null ||
+      intelligence.micropriceEdgeBps == null || intelligence.spreadBps == null) return null;
+  const observation: OrderBookObservation = {
+    tickerId, timestamp, midPrice: intelligence.midPrice, pressure: intelligence.pressure,
+    imbalance: intelligence.imbalance, micropriceEdgeBps: intelligence.micropriceEdgeBps,
+    spreadBps: intelligence.spreadBps,
+  };
+  return validObservation(observation) ? observation : null;
+}
+
+export function appendOrderBookObservation(
+  history: readonly OrderBookObservation[],
+  next: OrderBookObservation,
+): OrderBookObservation[] {
+  if (!Array.isArray(history) || !history.every(validObservation) || !validObservation(next)) {
+    throw new TypeError("Invalid TheTrueTrade order-book research history");
+  }
+  const key = (item: OrderBookObservation) => `${item.tickerId}:${item.timestamp}`;
+  if (history.some((item) => key(item) === key(next))) return history.slice();
+  return [...history, next]
+    .sort((a, b) => a.timestamp - b.timestamp || a.tickerId.localeCompare(b.tickerId))
+    .slice(-MAX_ORDER_BOOK_OBSERVATIONS);
+}
+
+export function parseOrderBookHistory(raw: string | null): OrderBookObservation[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length > MAX_ORDER_BOOK_OBSERVATIONS || !parsed.every(validObservation)) return [];
+    return parsed;
+  } catch {
+    return [];
+  }
+}
+
+export function serializeOrderBookHistory(history: readonly OrderBookObservation[]): string {
+  if (!Array.isArray(history) || history.length > MAX_ORDER_BOOK_OBSERVATIONS || !history.every(validObservation)) {
+    throw new TypeError("Invalid TheTrueTrade order-book research history");
+  }
+  return JSON.stringify(history);
+}
+
+/**
+ * Retrospective descriptive study: each pressure snapshot is compared with
+ * later same-contract observations. Outcomes with long collection gaps are skipped.
+ * Overlapping horizons are correlated; these metrics are not statistical proof.
+ */
+export function evaluateOrderBookForwardOutcomes(
+  history: readonly OrderBookObservation[],
+  tickerId: string,
+  maxGapPerStepMs = 30_000,
+): OrderBookForwardMetric[] {
+  if (!Array.isArray(history) || !history.every(validObservation) ||
+      !/^[A-Z0-9]+-PERP$/.test(tickerId) ||
+      !Number.isFinite(maxGapPerStepMs) || maxGapPerStepMs <= 0) {
+    throw new TypeError("Invalid order-book outcome evaluation input");
+  }
+  const observations = history.filter((item) => item.tickerId === tickerId).sort((a, b) => a.timestamp - b.timestamp);
+  return ORDER_BOOK_FORWARD_HORIZONS.flatMap((horizon) =>
+    (["buy_pressure", "sell_pressure", "balanced"] as const).map((pressure) => {
+      const returns: number[] = [];
+      for (let index = 0; index + horizon < observations.length; index++) {
+        const current = observations[index]!;
+        if (current.pressure !== pressure) continue;
+        const future = observations[index + horizon]!;
+        let continuous = true;
+        for (let step = index + 1; step <= index + horizon; step++) {
+          if (observations[step]!.timestamp - observations[step - 1]!.timestamp > maxGapPerStepMs) {
+            continuous = false;
+            break;
+          }
+        }
+        if (!continuous) continue;
+        returns.push(((future.midPrice - current.midPrice) / current.midPrice) * 100);
+      }
+      const sorted = [...returns].sort((a, b) => a - b);
+      const median = sorted.length === 0 ? null : sorted.length % 2
+        ? sorted[(sorted.length - 1) / 2]!
+        : (sorted[sorted.length / 2 - 1]! + sorted[sorted.length / 2]!) / 2;
+      const directionalHitRatePct = returns.length === 0 || pressure === "balanced" ? null
+        : (returns.filter((value) => pressure === "buy_pressure" ? value > 0 : value < 0).length / returns.length) * 100;
+      return {
+        horizon, pressure, samples: returns.length,
+        averageForwardReturnPct: returns.length ? returns.reduce((sum, value) => sum + value, 0) / returns.length : null,
+        medianForwardReturnPct: median,
+        directionalHitRatePct,
+      };
+    }),
+  );
+}
