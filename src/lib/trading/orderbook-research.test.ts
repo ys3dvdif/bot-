@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
-  appendOrderBookObservation, evaluateOrderBookForwardOutcomes, getOrderBookEvidenceLevel, parseOrderBookHistory,
-  serializeOrderBookHistory, type OrderBookObservation,
+  appendOrderBookObservation, evaluateOrderBookForwardOutcomes, getOrderBookEvidenceLevel,
+  parseOrderBookHistory, serializeOrderBookHistory, summarizeOrderBookSamplingCoverage,
+  type OrderBookObservation,
 } from "./orderbook-research";
 
-const observation = (timestamp: number, midPrice: number, pressure: OrderBookObservation["pressure"] = "buy_pressure"): OrderBookObservation => ({
-  tickerId:"BTCUSDT-PERP", timestamp, midPrice, pressure, imbalance:0.2,
+const observation = (timestamp: number, midPrice: number, pressure: OrderBookObservation["pressure"] = "buy_pressure", tickerId = "BTCUSDT-PERP"): OrderBookObservation => ({
+  tickerId, timestamp, midPrice, pressure, imbalance:0.2,
   micropriceEdgeBps:0.5, spreadBps:2,
 });
 
@@ -54,10 +55,36 @@ describe("TheTrueTrade order-book research memory", () => {
       observation(0,100,"buy_pressure"),
       observation(10_000,101),
       observation(100_000,102),
-      {...observation(110_000,50),tickerId:"ETHUSDT-PERP"},
+      observation(110_000,50,"buy_pressure","ETHUSDT-PERP"),
     ];
     const result = evaluateOrderBookForwardOutcomes(history,"BTCUSDT-PERP",20_000);
     expect(result.find((item)=>item.horizon===1&&item.pressure==="buy_pressure")?.samples).toBe(1);
     expect(evaluateOrderBookForwardOutcomes(history,"ETHUSDT-PERP",20_000).every((item)=>item.samples===0)).toBe(true);
+  });
+
+  it("reports connected and long-gap coverage without hiding missing collection periods", () => {
+    const history = [
+      observation(1_000, 100, "buy_pressure"),
+      observation(6_000, 101, "sell_pressure"),
+      observation(50_000, 102, "balanced"),
+      observation(55_000, 103, "buy_pressure", "ETHUSDT-PERP"),
+    ];
+    const coverage = summarizeOrderBookSamplingCoverage(history, "BTCUSDT-PERP", 10_000);
+    expect(coverage.snapshots).toBe(3);
+    expect(coverage.collectionDurationMs).toBe(49_000);
+    expect(coverage.medianGapMs).toBe(24_500);
+    expect(coverage.maxGapMs).toBe(44_000);
+    expect(coverage.connectedTransitions).toBe(1);
+    expect(coverage.longGapTransitions).toBe(1);
+    expect(coverage.connectedTransitionPct).toBe(50);
+    expect(coverage.pressureCounts).toEqual({buy_pressure:1,sell_pressure:1,balanced:1});
+  });
+
+  it("returns empty coverage safely and rejects invalid thresholds", () => {
+    const coverage = summarizeOrderBookSamplingCoverage([], "BTCUSDT-PERP");
+    expect(coverage.snapshots).toBe(0);
+    expect(coverage.firstTimestamp).toBeNull();
+    expect(coverage.connectedTransitionPct).toBeNull();
+    expect(() => summarizeOrderBookSamplingCoverage([], "BTCUSDT-PERP", 0)).toThrow();
   });
 });
