@@ -9,7 +9,7 @@ import { Panel, RiskNotice } from "@/components/app/Panel";
 import { getTheTrueTradeMarkets, getTheTrueTradeOrderBook, getPreferredMarketQuote } from "@/lib/trading.functions";
 import { analyzeTheTrueTradeOrderBook } from "@/lib/trading/orderbook-intelligence";
 import { analyzeOrderBookPressureStability } from "@/lib/trading/orderbook-stability";
-import { ORDER_BOOK_HISTORY_KEY, appendOrderBookObservation, createOrderBookObservation, evaluateOrderBookForwardOutcomes, evaluateOrderBookNonOverlappingForwardOutcomes, evaluateOrderBookTemporalHoldoutForwardOutcomes, getOrderBookEvidenceLevel, parseOrderBookHistory, serializeOrderBookHistory, summarizeOrderBookSamplingCoverage, summarizeOrderBookSnapshotQuality, type OrderBookObservation, type OrderBookQualityEvent } from "@/lib/trading/orderbook-research";
+import { ORDER_BOOK_HISTORY_KEY, appendOrderBookObservation, createOrderBookObservation, evaluateOrderBookForwardOutcomes, evaluateOrderBookNonOverlappingForwardOutcomes, evaluateOrderBookTemporalHoldoutForwardOutcomes, getOrderBookEvidenceLevel, parseOrderBookHistory, serializeOrderBookHistory, summarizeOrderBookRequestHealth, summarizeOrderBookSamplingCoverage, summarizeOrderBookSnapshotQuality, type OrderBookObservation, type OrderBookQualityEvent, type OrderBookRequestEvent } from "@/lib/trading/orderbook-research";
 
 export const Route = createFileRoute("/markets")({
   head: () => ({
@@ -32,6 +32,7 @@ function MarketsPage() {
   const [quoteSide, setQuoteSide] = useState<"buy" | "sell">("buy");
   const [orderBookHistory, setOrderBookHistory] = useState<OrderBookObservation[]>([]);
   const [qualityEvents, setQualityEvents] = useState<OrderBookQualityEvent[]>([]);
+  const [requestEvents, setRequestEvents] = useState<OrderBookRequestEvent[]>([]);
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const marketsQuery = useQuery({
     queryKey: ["thetruetrade-markets"],
@@ -50,7 +51,25 @@ function MarketsPage() {
   });
   const bookQuery = useQuery({
     queryKey: ["thetruetrade-orderbook", selected],
-    queryFn: () => fetchBook({ data: { tickerId: selected } }),
+    queryFn: async () => {
+      const requestedAt = Date.now();
+      try {
+        const result = await fetchBook({ data: { tickerId: selected } });
+        setRequestEvents((current) => [...current, {
+          tickerId: selected,
+          timestamp: requestedAt,
+          outcome: result.ok ? "success" : "failure",
+        }].slice(-5_000));
+        return result;
+      } catch (error) {
+        setRequestEvents((current) => [...current, {
+          tickerId: selected,
+          timestamp: requestedAt,
+          outcome: "failure",
+        }].slice(-5_000));
+        throw error;
+      }
+    },
     enabled: Boolean(selected),
     refetchInterval: 10_000,
     retry: 1,
@@ -64,6 +83,7 @@ function MarketsPage() {
   const pressureStability = selected ? analyzeOrderBookPressureStability(orderBookHistory, selected) : null;
   const samplingCoverage = selected ? summarizeOrderBookSamplingCoverage(orderBookHistory, selected) : null;
   const samplingQuality = selected ? summarizeOrderBookSnapshotQuality(qualityEvents, selected) : null;
+  const requestHealth = selected ? summarizeOrderBookRequestHealth(requestEvents, selected) : null;
 
   useEffect(() => {
     try {
@@ -332,6 +352,18 @@ function MarketsPage() {
                   <p className="mt-2 text-xs text-muted-foreground">Collecting snapshots. Forward outcomes appear after enough later observations are available.</p>
                 )}
                 <p className="mt-2 text-xs text-muted-foreground">Snapshots are collected only while this contract is selected and the page remains open, and are stored locally in this browser (up to 5,000 across contracts). Forward returns compare each pressure observation with later snapshots of the same contract; long collection gaps are skipped. Evidence labels are based only on sample count (under 20, 20–49, or 50+); they are not statistical significance ratings. Horizons overlap, samples are correlated, and these descriptive statistics do not establish predictive edge or authorize trades.</p>
+                {requestHealth && (
+                  <div className="mt-4 border-t border-border pt-3">
+                    <h4 className="text-xs font-semibold">Order-book request health · current page session</h4>
+                    <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      <div><p className="text-xs text-muted-foreground">Fetch attempts</p><p className="num text-sm font-semibold">{requestHealth.requests}</p></div>
+                      <div><p className="text-xs text-muted-foreground">Successful</p><p className="num text-sm font-semibold">{requestHealth.succeeded}</p></div>
+                      <div><p className="text-xs text-muted-foreground">Failed</p><p className="num text-sm font-semibold">{requestHealth.failed}</p></div>
+                      <div><p className="text-xs text-muted-foreground">Failure rate</p><p className="num text-sm font-semibold">{requestHealth.failureRatePct == null ? "—" : requestHealth.failureRatePct.toFixed(1) + "%"}</p></div>
+                    </div>
+                    <p className="mt-2 text-xs text-muted-foreground">Last request: {requestHealth.lastRequestTimestamp == null ? "—" : new Date(requestHealth.lastRequestTimestamp).toLocaleTimeString()} · {requestHealth.lastOutcome ?? "no requests recorded"}. Counts client fetch attempts, including query retries, while this page remains open; they reset with the page session and do not measure exchange-wide uptime.</p>
+                  </div>
+                )}
                 {samplingQuality && (
                   <div className="mt-4 border-t border-border pt-3">
                     <h4 className="text-xs font-semibold">Snapshot quality · this page session</h4>

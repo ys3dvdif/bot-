@@ -199,3 +199,8 @@ The Markets page now counts each unique contract/timestamp snapshot received dur
 ### Chronological TheTrueTrade order-book holdout
 
 The local order-book research view now separates the earliest 70% of unique selected-contract observations from the latest 30% in timestamp order. Forward-return metrics are calculated only from starting observations inside the later holdout, and future windows are restricted to that holdout slice so no outcome crosses the temporal boundary. The split deduplicates contract timestamps and excludes other contracts. This is a descriptive temporal sanity check on saved order-book snapshots; small sample sizes, overlapping horizons, market dependence, and browser-local collection remain important limitations. It is not a candle-based strategy backtest, statistical significance test, predictive-edge claim, or trade signal.
+
+
+### TheTrueTrade order-book request health
+
+The Markets page separately counts client-side order-book fetch attempts for the selected contract during the current page session, including failed attempts and query retries. It reports successful and failed requests, the observed failure rate, and the latest request outcome/time. These are browser-session diagnostics for requests initiated by this page only; they reset when the page session ends and do not measure TheTrueTrade-wide uptime, distinguish every underlying network cause, or include requests made elsewhere. Snapshot-quality counters remain a separate measure of the quality of returned snapshots. Neither diagnostic changes strategy, research outcomes, risk controls, or trading permissions.

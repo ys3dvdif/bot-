@@ -45,6 +45,53 @@ export type OrderBookSamplingCoverage = {
   pressureCounts: Record<OrderBookObservation["pressure"], number>;
 };
 
+export type OrderBookRequestEvent = {
+  tickerId: string;
+  timestamp: number;
+  outcome: "success" | "failure";
+};
+
+export type OrderBookRequestHealth = {
+  tickerId: string;
+  requests: number;
+  succeeded: number;
+  failed: number;
+  failureRatePct: number | null;
+  lastRequestTimestamp: number | null;
+  lastOutcome: OrderBookRequestEvent["outcome"] | null;
+};
+
+/** Summarizes actual client fetch attempts, including failed query attempts and retries. */
+export function summarizeOrderBookRequestHealth(
+  events: readonly OrderBookRequestEvent[],
+  tickerId: string,
+): OrderBookRequestHealth {
+  if (!Array.isArray(events) || !/^[A-Z0-9]+-PERP$/.test(tickerId)) {
+    throw new TypeError("Invalid order-book request health input");
+  }
+  const selected = events.filter((event) => {
+    if (!event || typeof event !== "object" ||
+        typeof event.tickerId !== "string" ||
+        !Number.isSafeInteger(event.timestamp) || event.timestamp < 0 ||
+        (event.outcome !== "success" && event.outcome !== "failure")) {
+      throw new TypeError("Invalid order-book request event");
+    }
+    return event.tickerId === tickerId;
+  }).slice().sort((a, b) => a.timestamp - b.timestamp);
+  const succeeded = selected.filter((event) => event.outcome === "success").length;
+  const failed = selected.length - succeeded;
+  const last = selected[selected.length - 1] ?? null;
+  return {
+    tickerId,
+    requests: selected.length,
+    succeeded,
+    failed,
+    failureRatePct: selected.length ? failed / selected.length * 100 : null,
+    lastRequestTimestamp: last?.timestamp ?? null,
+    lastOutcome: last?.outcome ?? null,
+  };
+}
+
 export type OrderBookSnapshotQuality = "usable" | "stale" | "invalid" | "insufficient_depth";
 export type OrderBookQualityEvent = {
   tickerId: string;

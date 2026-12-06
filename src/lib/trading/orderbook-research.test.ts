@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   appendOrderBookObservation, evaluateOrderBookForwardOutcomes, evaluateOrderBookNonOverlappingForwardOutcomes, evaluateOrderBookTemporalHoldoutForwardOutcomes, getOrderBookEvidenceLevel,
-  parseOrderBookHistory, serializeOrderBookHistory, summarizeOrderBookSamplingCoverage, summarizeOrderBookSnapshotQuality,
+  parseOrderBookHistory, serializeOrderBookHistory, summarizeOrderBookRequestHealth, summarizeOrderBookSamplingCoverage, summarizeOrderBookSnapshotQuality,
   type OrderBookObservation,
 } from "./orderbook-research";
 
@@ -102,6 +102,31 @@ describe("TheTrueTrade order-book research memory", () => {
     expect(coverage.firstTimestamp).toBeNull();
     expect(coverage.connectedTransitionPct).toBeNull();
     expect(() => summarizeOrderBookSamplingCoverage([], "BTCUSDT-PERP", 0)).toThrow();
+  });
+
+  it("reports successful and failed order-book fetch attempts per contract", () => {
+    const events = [
+      { tickerId: "BTCUSDT-PERP", timestamp: 1_000, outcome: "success" as const },
+      { tickerId: "BTCUSDT-PERP", timestamp: 2_000, outcome: "failure" as const },
+      { tickerId: "ETHUSDT-PERP", timestamp: 3_000, outcome: "failure" as const },
+      { tickerId: "BTCUSDT-PERP", timestamp: 4_000, outcome: "success" as const },
+    ];
+    expect(summarizeOrderBookRequestHealth(events, "BTCUSDT-PERP")).toEqual({
+      tickerId: "BTCUSDT-PERP",
+      requests: 3,
+      succeeded: 2,
+      failed: 1,
+      failureRatePct: 1 / 3 * 100,
+      lastRequestTimestamp: 4_000,
+      lastOutcome: "success",
+    });
+    expect(summarizeOrderBookRequestHealth([], "BTCUSDT-PERP")).toMatchObject({
+      requests: 0, succeeded: 0, failed: 0, failureRatePct: null, lastOutcome: null,
+    });
+    expect(() => summarizeOrderBookRequestHealth(events, "bad")).toThrow();
+    expect(() => summarizeOrderBookRequestHealth([
+      { tickerId: "BTCUSDT-PERP", timestamp: -1, outcome: "success" as const },
+    ], "BTCUSDT-PERP")).toThrow();
   });
 
   it("summarizes unique session snapshot quality by contract", () => {
