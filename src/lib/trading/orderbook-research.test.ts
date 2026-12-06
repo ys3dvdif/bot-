@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   appendOrderBookObservation, evaluateOrderBookForwardOutcomes, evaluateOrderBookNonOverlappingForwardOutcomes, getOrderBookEvidenceLevel,
-  parseOrderBookHistory, serializeOrderBookHistory, summarizeOrderBookSamplingCoverage,
+  parseOrderBookHistory, serializeOrderBookHistory, summarizeOrderBookSamplingCoverage, summarizeOrderBookSnapshotQuality,
   type OrderBookObservation,
 } from "./orderbook-research";
 
@@ -102,6 +102,21 @@ describe("TheTrueTrade order-book research memory", () => {
     expect(coverage.firstTimestamp).toBeNull();
     expect(coverage.connectedTransitionPct).toBeNull();
     expect(() => summarizeOrderBookSamplingCoverage([], "BTCUSDT-PERP", 0)).toThrow();
+  });
+
+  it("summarizes unique session snapshot quality by contract", () => {
+    const events = [
+      { tickerId: "BTCUSDT-PERP", timestamp: 1_000, quality: "usable" as const },
+      { tickerId: "BTCUSDT-PERP", timestamp: 2_000, quality: "stale" as const },
+      { tickerId: "BTCUSDT-PERP", timestamp: 2_000, quality: "invalid" as const },
+      { tickerId: "BTCUSDT-PERP", timestamp: 3_000, quality: "insufficient_depth" as const },
+      { tickerId: "ETHUSDT-PERP", timestamp: 4_000, quality: "invalid" as const },
+    ];
+    expect(summarizeOrderBookSnapshotQuality(events, "BTCUSDT-PERP")).toEqual({
+      usable: 1, stale: 1, invalid: 0, insufficient_depth: 1, total: 3,
+    });
+    expect(summarizeOrderBookSnapshotQuality([], "BTCUSDT-PERP").total).toBe(0);
+    expect(() => summarizeOrderBookSnapshotQuality(events, "invalid")).toThrow();
   });
 
   it("evaluates non-overlapping forward windows without reusing adjacent outcomes", () => {

@@ -189,3 +189,8 @@ Alongside the descriptive overlapping 1-, 3-, and 6-snapshot forward outcomes, t
 ### Local order-book history normalization
 
 When browser-local order-book history is loaded or saved, observations are sorted chronologically and duplicate contract/timestamp keys are collapsed deterministically (the first stored observation is retained). Identical timestamps belonging to different contracts remain separate. This prevents legacy or manually duplicated local records from inflating forward-outcome sample counts or creating artificial zero-time transitions. Normalization does not repair malformed observations; invalid histories remain rejected.
+
+
+### TheTrueTrade snapshot-quality session diagnostics
+
+The Markets page now counts each unique contract/timestamp snapshot received during the current page session as usable, stale, invalid, or insufficient-depth. Duplicate React/query updates for the same contract timestamp are counted once. These diagnostics are session-only and reset when the page session ends; they do not include failed network requests, estimate exchange uptime, or alter research observations, strategy decisions, paper trading, or risk controls.
