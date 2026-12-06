@@ -11,6 +11,7 @@ import { analyzeTheTrueTradeOrderBook } from "@/lib/trading/orderbook-intelligen
 import { analyzeOrderBookPressureStability } from "@/lib/trading/orderbook-stability";
 import { summarizeTheTrueTradeMarketBreadth } from "@/lib/trading/orderbook-market-breadth";
 import { appendTheTrueTradeBreadthObservation, compareTheTrueTradeBreadthObservations, createTheTrueTradeBreadthObservation, parseTheTrueTradeBreadthHistory, serializeTheTrueTradeBreadthHistory, THE_TRUETRADE_BREADTH_HISTORY_KEY, type TheTrueTradeBreadthObservation } from "@/lib/trading/orderbook-market-breadth-history";
+import { summarizeTheTrueTradeBreadthHistoryQuality } from "@/lib/trading/orderbook-market-breadth-history-quality";
 import { ORDER_BOOK_HISTORY_KEY, appendOrderBookObservation, createOrderBookObservation, evaluateOrderBookForwardOutcomes, evaluateOrderBookNonOverlappingForwardOutcomes, evaluateOrderBookTemporalHoldoutForwardOutcomes, getOrderBookEvidenceLevel, parseOrderBookHistory, serializeOrderBookHistory, summarizeOrderBookRequestHealth, summarizeOrderBookSamplingCoverage, summarizeOrderBookSnapshotQuality, type OrderBookObservation, type OrderBookQualityEvent, type OrderBookRequestEvent } from "@/lib/trading/orderbook-research";
 
 export const Route = createFileRoute("/markets")({
@@ -95,6 +96,7 @@ function MarketsPage() {
   const breadthComparison = breadthHistory.length >= 2
     ? compareTheTrueTradeBreadthObservations(breadthHistory[breadthHistory.length - 1]!, breadthHistory[breadthHistory.length - 2]!)
     : null;
+  const breadthHistoryQuality = summarizeTheTrueTradeBreadthHistoryQuality(breadthHistory);
   const latestBook = bookQuery.data?.ok ? bookQuery.data.book : null;
   const selectedHistory = selected ? orderBookHistory.filter((item) => item.tickerId === selected) : [];
   const forwardMetrics = selected ? evaluateOrderBookForwardOutcomes(orderBookHistory, selected) : [];
@@ -332,6 +334,22 @@ function MarketsPage() {
                         Change since previous scan ({Math.max(1, Math.round(breadthComparison.elapsedMs / 60_000))} min): fresh markets {breadthComparison.freshMarketsDelta > 0 ? "+" : ""}{breadthComparison.freshMarketsDelta} · buy share {breadthComparison.buyPressureDeltaPct == null ? "—" : (breadthComparison.buyPressureDeltaPct > 0 ? "+" : "") + breadthComparison.buyPressureDeltaPct.toFixed(1) + " pp"} · sell share {breadthComparison.sellPressureDeltaPct == null ? "—" : (breadthComparison.sellPressureDeltaPct > 0 ? "+" : "") + breadthComparison.sellPressureDeltaPct.toFixed(1) + " pp"} · median spread {breadthComparison.medianSpreadDeltaBps == null ? "—" : (breadthComparison.medianSpreadDeltaBps > 0 ? "+" : "") + breadthComparison.medianSpreadDeltaBps.toFixed(2) + " bps"}
                       </p>
                     )}
+                    <div className="mt-3 rounded-md bg-muted/30 p-3">
+                      <h5 className="text-xs font-semibold">Scan history quality · descriptive data-quality measures</h5>
+                      <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                        <div><p className="text-xs text-muted-foreground">Saved scans</p><p className="num text-sm font-semibold">{breadthHistoryQuality.scans}</p></div>
+                        <div><p className="text-xs text-muted-foreground">Fresh-market coverage</p><p className="num text-sm font-semibold">{breadthHistoryQuality.freshMarketCoveragePct == null ? "—" : breadthHistoryQuality.freshMarketCoveragePct.toFixed(1) + "%"}</p></div>
+                        <div><p className="text-xs text-muted-foreground">Connected scan intervals</p><p className="num text-sm font-semibold">{breadthHistoryQuality.connectedTransitionPct == null ? "—" : breadthHistoryQuality.connectedTransitionPct.toFixed(1) + "%"}</p></div>
+                        <div><p className="text-xs text-muted-foreground">Median scan interval</p><p className="num text-sm font-semibold">{breadthHistoryQuality.medianScanIntervalMs == null ? "—" : (breadthHistoryQuality.medianScanIntervalMs / 1000).toFixed(1) + " s"}</p></div>
+                        <div><p className="text-xs text-muted-foreground">Maximum scan gap</p><p className="num text-sm font-semibold">{breadthHistoryQuality.maximumScanGapMs == null ? "—" : (breadthHistoryQuality.maximumScanGapMs / 1000).toFixed(1) + " s"}</p></div>
+                        <div><p className="text-xs text-muted-foreground">Long gaps (&gt;90s)</p><p className="num text-sm font-semibold">{breadthHistoryQuality.longGapCount}</p></div>
+                        <div><p className="text-xs text-muted-foreground">Buy-share variability (σ)</p><p className="num text-sm font-semibold">{breadthHistoryQuality.buyPressureStdDevPct == null ? "—" : breadthHistoryQuality.buyPressureStdDevPct.toFixed(2) + " pp"}</p></div>
+                        <div><p className="text-xs text-muted-foreground">Sell-share variability (σ)</p><p className="num text-sm font-semibold">{breadthHistoryQuality.sellPressureStdDevPct == null ? "—" : breadthHistoryQuality.sellPressureStdDevPct.toFixed(2) + " pp"}</p></div>
+                        <div><p className="text-xs text-muted-foreground">Balanced-share variability (σ)</p><p className="num text-sm font-semibold">{breadthHistoryQuality.balancedStdDevPct == null ? "—" : breadthHistoryQuality.balancedStdDevPct.toFixed(2) + " pp"}</p></div>
+                        <div><p className="text-xs text-muted-foreground">Median-spread variability (σ)</p><p className="num text-sm font-semibold">{breadthHistoryQuality.medianSpreadStdDevBps == null ? "—" : breadthHistoryQuality.medianSpreadStdDevBps.toFixed(2) + " bps"}</p></div>
+                      </div>
+                      <p className="mt-2 text-xs text-muted-foreground">These metrics describe saved manual scans, sampling gaps, market coverage, and variation between observations. They do not measure predictive accuracy, profitability, or trading performance. Missing or insufficient measurements remain unavailable (—).</p>
+                    </div>
                     {breadthHistory.length > 0 ? (
                       <div className="mt-2 overflow-x-auto">
                         <table className="w-full min-w-[620px] text-xs">

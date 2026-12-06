@@ -19,7 +19,7 @@ export function isTheTrueTradeBreadthObservation(
   const counts = item.pressureCounts as Record<string, unknown> | null;
   if (!counts || typeof counts !== "object") return false;
   const integer = (v: unknown) => Number.isInteger(v) && (v as number) >= 0;
-  if (!Number.isFinite(item.timestamp) ||
+  if (!Number.isSafeInteger(item.timestamp) || (item.timestamp as number) <= 0 ||
       !integer(item.requestedMarkets) || (item.requestedMarkets as number) > 8 ||
       !integer(item.freshMarkets) || !integer(item.excludedMarkets) ||
       (item.freshMarkets as number) + (item.excludedMarkets as number) !== item.requestedMarkets ||
@@ -27,12 +27,28 @@ export function isTheTrueTradeBreadthObservation(
       (counts.buy_pressure as number) + (counts.sell_pressure as number) + (counts.balanced as number) !== item.freshMarkets) {
     return false;
   }
-  for (const key of ["buyPressurePct", "sellPressurePct", "balancedPct"] as const) {
+  const expectedPercentages = [
+    ["buyPressurePct", counts.buy_pressure],
+    ["sellPressurePct", counts.sell_pressure],
+    ["balancedPct", counts.balanced],
+  ] as const;
+  for (const [key, count] of expectedPercentages) {
     const metric = item[key];
-    if (!isNullableFinite(metric) || (metric !== null && (metric < 0 || metric > 100))) return false;
+    if (item.freshMarkets === 0) {
+      if (metric !== null) return false;
+    } else if (!isNullableFinite(metric) || metric === null ||
+      metric < 0 || metric > 100 ||
+      Math.abs(metric - ((count as number) / (item.freshMarkets as number)) * 100) > 1e-8) {
+      return false;
+    }
   }
-  for (const key of ["medianSpreadBps", "medianAbsImbalancePct", "medianMicropriceEdgeBps"] as const) {
-    if (!isNullableFinite(item[key])) return false;
+  if (!isNullableFinite(item.medianSpreadBps) ||
+      (item.medianSpreadBps !== null && item.medianSpreadBps < 0) ||
+      !isNullableFinite(item.medianAbsImbalancePct) ||
+      (item.medianAbsImbalancePct !== null &&
+        (item.medianAbsImbalancePct < 0 || item.medianAbsImbalancePct > 100)) ||
+      !isNullableFinite(item.medianMicropriceEdgeBps)) {
+    return false;
   }
   return true;
 }
