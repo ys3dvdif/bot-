@@ -33,15 +33,21 @@ export function analyzeOrderBookPressureStability(
     throw new TypeError("Invalid order-book pressure stability input");
   }
 
+  const seenTimestamps = new Set<number>();
   const observations = history
     .filter((item) => item.tickerId === tickerId)
     .slice()
     .sort((a, b) => a.timestamp - b.timestamp)
-    .filter((item) =>
-      Number.isSafeInteger(item.timestamp) && item.timestamp >= 0 &&
-      Number.isFinite(item.midPrice) && item.midPrice > 0 &&
-      ["buy_pressure", "sell_pressure", "balanced"].includes(item.pressure),
-    )
+    .filter((item) => {
+      if (
+        !Number.isSafeInteger(item.timestamp) || item.timestamp < 0 ||
+        !Number.isFinite(item.midPrice) || item.midPrice <= 0 ||
+        !["buy_pressure", "sell_pressure", "balanced"].includes(item.pressure) ||
+        seenTimestamps.has(item.timestamp)
+      ) return false;
+      seenTimestamps.add(item.timestamp);
+      return true;
+    })
     .slice(-windowSize);
 
   const pressureCounts = {
