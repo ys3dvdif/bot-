@@ -9,6 +9,22 @@ export type StrategyRegistry = { schemaVersion: 1; nextVersion: number; activePr
 export type RegistryDecision = { registry: StrategyRegistry; changed: boolean; reason: string };
 
 const validTime = (v: number) => Number.isFinite(v) && v >= 0;
+const validTrialObservations = (value: unknown): value is TrialObservation[] => {
+  if (!Array.isArray(value)) return false;
+  let previousAt = -1;
+  let previousClosedTrades = 0;
+  for (const item of value) {
+    if (!item || typeof item !== "object" ||
+        !Number.isFinite(item.at) || item.at < 0 ||
+        !Number.isSafeInteger(item.closedTrades) || item.closedTrades < 0 ||
+        !Number.isFinite(item.expectancy) ||
+        !Number.isFinite(item.drawdownPct) || item.drawdownPct < 0 ||
+        item.at <= previousAt || item.closedTrades < previousClosedTrades) return false;
+    previousAt = item.at;
+    previousClosedTrades = item.closedTrades;
+  }
+  return true;
+};
 const validParams = (p: StrategyParams) => !!p && Object.values(p).every((v) => typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v))) &&
   p.emaFast > 0 && p.emaSlow > p.emaFast && p.rsiPeriod > 0 && p.rsiOversold >= 0 && p.rsiOversold < p.rsiOverbought && p.rsiOverbought <= 100 &&
   p.macdFast > 0 && p.macdSlow > p.macdFast && p.macdSignal > 0 && p.bbPeriod > 0 && p.bbStdDev > 0 && p.atrPeriod > 0 &&
@@ -95,6 +111,10 @@ export function observePaperTrial(r: StrategyRegistry, o: TrialObservation, poli
   if (!validTime(o.at) || !Number.isSafeInteger(o.closedTrades) || o.closedTrades < 0 ||
       ![o.expectancy, o.drawdownPct, policy.minimumTrades, policy.maximumDrawdownPct].every(Number.isFinite) ||
       policy.minimumTrades < 1 || policy.maximumDrawdownPct <= 0 || o.drawdownPct < 0) throw new TypeError("Paper trial observation or policy is invalid");
+  const previousObservation = r.observations[r.observations.length - 1];
+  if (previousObservation && (o.at <= previousObservation.at || o.closedTrades < previousObservation.closedTrades)) {
+    throw new TypeError("Paper trial observations must be chronological and trade counts cannot decrease");
+  }
   const observations = [...r.observations, { ...o }];
   const base = { ...r, observations };
   const enough = o.closedTrades >= policy.minimumTrades;
@@ -118,7 +138,7 @@ export function parseStrategyRegistry(raw: string | null): StrategyRegistry | nu
   try {
     const v = JSON.parse(raw) as StrategyRegistry;
     if (v.schemaVersion !== 1 || !Number.isSafeInteger(v.nextVersion) || v.nextVersion < 2 || !Array.isArray(v.profiles) ||
-      !Array.isArray(v.observations) || typeof v.activeProfileId !== "string" || !v.profiles.length ||
+      !validTrialObservations(v.observations) || typeof v.activeProfileId !== "string" || !v.profiles.length ||
       !v.profiles.every((p) => p && typeof p.id === "string" && Number.isSafeInteger(p.version) && p.version > 0 && validTime(p.createdAt) && validParams(p.params) &&
         ["candidate", "eligible", "paper_trial", "active", "retired", "rolled_back"].includes(p.status) &&
         (p.status !== "eligible" && p.status !== "paper_trial" || hasPassedEvaluation(p.evaluation))) ||
