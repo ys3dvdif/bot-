@@ -1,12 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Activity, RefreshCw, RadioTower } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Panel, RiskNotice } from "@/components/app/Panel";
 import { getTheTrueTradeMarkets, getTheTrueTradeOrderBook, getPreferredMarketQuote } from "@/lib/trading.functions";
+import { analyzeTheTrueTradeOrderBook } from "@/lib/trading/orderbook-intelligence";
+import { ORDER_BOOK_HISTORY_KEY, appendOrderBookObservation, createOrderBookObservation, evaluateOrderBookForwardOutcomes, getOrderBookEvidenceLevel, parseOrderBookHistory, serializeOrderBookHistory, type OrderBookObservation } from "@/lib/trading/orderbook-research";
 
 export const Route = createFileRoute("/markets")({
   head: () => ({
@@ -27,6 +29,8 @@ function MarketsPage() {
   const fetchPreferredQuote = useServerFn(getPreferredMarketQuote);
   const [selected, setSelected] = useState("");
   const [quoteSide, setQuoteSide] = useState<"buy" | "sell">("buy");
+  const [orderBookHistory, setOrderBookHistory] = useState<OrderBookObservation[]>([]);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
   const marketsQuery = useQuery({
     queryKey: ["thetruetrade-markets"],
     queryFn: () => fetchMarkets(),
@@ -50,6 +54,37 @@ function MarketsPage() {
     retry: 1,
   });
   const markets = marketsQuery.data?.ok ? marketsQuery.data.markets : [];
+  const latestBook = bookQuery.data?.ok ? bookQuery.data.book : null;
+  const selectedHistory = selected ? orderBookHistory.filter((item) => item.tickerId === selected) : [];
+  const forwardMetrics = selected ? evaluateOrderBookForwardOutcomes(orderBookHistory, selected) : [];
+
+  useEffect(() => {
+    try {
+      setOrderBookHistory(parseOrderBookHistory(window.localStorage.getItem(ORDER_BOOK_HISTORY_KEY)));
+    } catch {
+      // Browser privacy settings can make local storage unavailable.
+    } finally {
+      setHistoryLoaded(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!historyLoaded) return;
+    try {
+      window.localStorage.setItem(ORDER_BOOK_HISTORY_KEY, serializeOrderBookHistory(orderBookHistory));
+    } catch {
+      // Local research memory is optional; market data display must keep working if storage is unavailable.
+    }
+  }, [historyLoaded, orderBookHistory]);
+
+  useEffect(() => {
+    if (!historyLoaded || !selected || !latestBook) return;
+    const intelligence = analyzeTheTrueTradeOrderBook(latestBook);
+    const observation = createOrderBookObservation(selected, intelligence, latestBook.timestamp);
+    if (observation) {
+      setOrderBookHistory((current) => appendOrderBookObservation(current, observation));
+    }
+  }, [historyLoaded, latestBook, selected]);
 
   return (
     <div className="space-y-4">
@@ -180,6 +215,60 @@ function MarketsPage() {
                 <div><h3 className="mb-2 text-xs font-semibold text-loss">Asks</h3>{bookQuery.data.book.asks.slice(0, 8).map((level, i) => <div key={i} className="flex justify-between border-b border-border/50 py-1 text-xs"><span className="num">{price(level.price)}</span><span className="num text-muted-foreground">{price(level.amount)}</span></div>)}</div>
               </div>
               <p className="text-xs text-muted-foreground">Order-book timestamp: {new Date(bookQuery.data.book.timestamp).toLocaleString()}</p>
+              {(() => {
+                const intelligence = analyzeTheTrueTradeOrderBook(bookQuery.data.book);
+                return (
+                  <div className="rounded-lg border border-border p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-sm font-semibold">Order-book intelligence · read-only</h3>
+                      <Badge variant="outline">{intelligence.quality === "fresh" ? "Fresh snapshot" : intelligence.quality === "stale" ? "Stale — blocked" : "Invalid — blocked"}</Badge>
+                    </div>
+                    {intelligence.quality === "fresh" ? (
+                      <>
+                        <p className="mt-2 text-sm font-semibold">
+                          {intelligence.pressure === "buy_pressure" ? "Bid-side pressure" : intelligence.pressure === "sell_pressure" ? "Ask-side pressure" : "Balanced depth"}
+                        </p>
+                        <p className="mt-1 text-xs text-muted-foreground">{intelligence.explanation}</p>
+                        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                          <div><p className="text-xs text-muted-foreground">Depth imbalance</p><p className="num text-sm font-semibold">{(intelligence.imbalance! * 100).toFixed(1)}%</p></div>
+                          <div><p className="text-xs text-muted-foreground">Spread</p><p className="num text-sm font-semibold">{intelligence.spreadBps!.toFixed(2)} bps</p></div>
+                          <div><p className="text-xs text-muted-foreground">Microprice edge</p><p className="num text-sm font-semibold">{intelligence.micropriceEdgeBps!.toFixed(2)} bps</p></div>
+                          <div><p className="text-xs text-muted-foreground">Depth levels</p><p className="num text-sm font-semibold">{intelligence.depthLevels}</p></div>
+                          <div><p className="text-xs text-muted-foreground">Bid notional</p><p className="num text-sm font-semibold">{price(intelligence.bidNotional)}</p></div>
+                          <div><p className="text-xs text-muted-foreground">Ask notional</p><p className="num text-sm font-semibold">{price(intelligence.askNotional)}</p></div>
+                          <div><p className="text-xs text-muted-foreground">Bid top-3 concentration</p><p className="num text-sm font-semibold">{intelligence.bidTop3ConcentrationPct!.toFixed(1)}%</p></div>
+                          <div><p className="text-xs text-muted-foreground">Ask top-3 concentration</p><p className="num text-sm font-semibold">{intelligence.askTop3ConcentrationPct!.toFixed(1)}%</p></div>
+                        </div>
+                      </>
+                    ) : (
+                      <p className="mt-2 text-xs text-muted-foreground">{intelligence.explanation}. No pressure classification is produced.</p>
+                    )}
+                    <p className="mt-2 text-xs text-muted-foreground">Uses up to 10 price levels and a 30-second freshness limit. Depth imbalance and microprice are descriptive order-book context, not predictive probabilities, trade instructions, or substitutes for candle analysis and risk checks.</p>
+                  </div>
+                );
+              })()}
+              <div className="rounded-lg border border-border p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold">Observed pressure research · this browser</h3>
+                  <span className="text-xs text-muted-foreground">{selectedHistory.length} saved snapshots</span>
+                </div>
+                {selectedHistory.length >= 2 ? (
+                  <div className="mt-3 space-y-2">
+                    {forwardMetrics.map((metric) => (
+                      <div key={metric.horizon + "-" + metric.pressure} className="grid grid-cols-2 gap-2 border-b border-border/60 pb-2 text-xs last:border-0 sm:grid-cols-5">
+                        <span className="font-medium">{metric.pressure.replaceAll("_", " ")}</span>
+                        <span className="text-muted-foreground">+{metric.horizon} snapshots</span>
+                        <span className="text-muted-foreground">{metric.samples} outcomes · {metric.evidenceLevel === "early" ? "early sample" : metric.evidenceLevel === "developing" ? "developing sample" : "larger descriptive sample"}</span>
+                        <span className="text-muted-foreground">{metric.averageForwardReturnPct == null ? "—" : metric.averageForwardReturnPct.toFixed(3) + "% avg return"}</span>
+                        <span className="text-muted-foreground">{metric.directionalHitRatePct == null ? "—" : metric.directionalHitRatePct.toFixed(1) + "% directional hit rate"}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-2 text-xs text-muted-foreground">Collecting snapshots. Forward outcomes appear after enough later observations are available.</p>
+                )}
+                <p className="mt-2 text-xs text-muted-foreground">Snapshots are collected only while this contract is selected and the page remains open, and are stored locally in this browser (up to 5,000 across contracts). Forward returns compare each pressure observation with later snapshots of the same contract; long collection gaps are skipped. Evidence labels are based only on sample count (under 20, 20–49, or 50+); they are not statistical significance ratings. Horizons overlap, samples are correlated, and these descriptive statistics do not establish predictive edge or authorize trades.</p>
+              </div>
             </div>
           ) : <p className="text-sm text-muted-foreground">Choose a contract to inspect depth.</p>}
         </Panel>
