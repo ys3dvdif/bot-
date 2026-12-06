@@ -21,10 +21,10 @@ class FakeStatement implements DemoD1Statement {
 
   async first<T>(): Promise<T | null> {
     if (this.sql.includes("SELECT enabled, emergency_stop, state_json")) {
-      return this.owner.initialRow as T;
+      return this.owner.initialRow as unknown as T;
     }
     if (this.sql.includes("RETURNING enabled, emergency_stop")) {
-      return this.owner.leaseRow as T | null;
+      return this.owner.leaseRow as unknown as T | null;
     }
     return null;
   }
