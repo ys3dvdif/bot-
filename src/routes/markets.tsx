@@ -240,8 +240,10 @@ function MarketsPage() {
                 <thead className="text-left text-xs text-muted-foreground">
                   <tr className="border-b border-border">
                     <th className="py-2 pr-3">Contract</th><th className="py-2 pr-3">Quality</th>
-                    <th className="py-2 pr-3">Depth pressure</th><th className="py-2 pr-3 text-right">Imbalance</th>
+                    <th className="py-2 pr-3">Depth pressure</th><th className="py-2 pr-3 text-right">Age</th>
+                    <th className="py-2 pr-3 text-right">Mid price</th><th className="py-2 pr-3 text-right">Imbalance</th>
                     <th className="py-2 pr-3 text-right">Spread</th><th className="py-2 pr-3 text-right">Microprice edge</th>
+                    <th className="py-2 pr-3 text-right">Bid notional</th><th className="py-2 pr-3 text-right">Ask notional</th>
                     <th className="py-2 text-right">Depth levels</th>
                   </tr>
                 </thead>
@@ -251,9 +253,13 @@ function MarketsPage() {
                       <td className="py-2 pr-3 font-medium">{row.tickerId}</td>
                       <td className="py-2 pr-3">{row.quality}</td>
                       <td className="py-2 pr-3">{row.pressure.replaceAll("_", " ")}</td>
+                      <td className="num py-2 pr-3 text-right">{row.ageMs == null ? "—" : (row.ageMs / 1000).toFixed(1) + " s"}</td>
+                      <td className="num py-2 pr-3 text-right">{row.midPrice == null ? "—" : price(row.midPrice)}</td>
                       <td className="num py-2 pr-3 text-right">{row.imbalance == null ? "—" : (row.imbalance * 100).toFixed(1) + "%"}</td>
                       <td className="num py-2 pr-3 text-right">{row.spreadBps == null ? "—" : row.spreadBps.toFixed(2) + " bps"}</td>
                       <td className="num py-2 pr-3 text-right">{row.micropriceEdgeBps == null ? "—" : row.micropriceEdgeBps.toFixed(2) + " bps"}</td>
+                      <td className="num py-2 pr-3 text-right">{row.bidNotional == null ? "—" : price(row.bidNotional)}</td>
+                      <td className="num py-2 pr-3 text-right">{row.askNotional == null ? "—" : price(row.askNotional)}</td>
                       <td className="num py-2 text-right">{row.depthLevels}</td>
                     </tr>
                   ))}
