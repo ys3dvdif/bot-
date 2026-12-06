@@ -56,6 +56,20 @@ function validObservation(value: unknown): value is OrderBookObservation {
     Number.isFinite(item.micropriceEdgeBps) && Number.isFinite(item.spreadBps) && (item.spreadBps ?? -1) >= 0;
 }
 
+function normalizeOrderBookObservations(history: readonly OrderBookObservation[]): OrderBookObservation[] {
+  const seen = new Set<string>();
+  return history
+    .slice()
+    .sort((a, b) => a.timestamp - b.timestamp || a.tickerId.localeCompare(b.tickerId))
+    .filter((item) => {
+      const key = `${item.tickerId}:${item.timestamp}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(-MAX_ORDER_BOOK_OBSERVATIONS);
+}
+
 export function createOrderBookObservation(
   tickerId: string,
   intelligence: OrderBookIntelligence,
@@ -80,11 +94,7 @@ export function appendOrderBookObservation(
   if (!Array.isArray(history) || !history.every(validObservation) || !validObservation(next)) {
     throw new TypeError("Invalid TheTrueTrade order-book research history");
   }
-  const key = (item: OrderBookObservation) => `${item.tickerId}:${item.timestamp}`;
-  if (history.some((item) => key(item) === key(next))) return history.slice();
-  return [...history, next]
-    .sort((a, b) => a.timestamp - b.timestamp || a.tickerId.localeCompare(b.tickerId))
-    .slice(-MAX_ORDER_BOOK_OBSERVATIONS);
+  return normalizeOrderBookObservations([...history, next]);
 }
 
 export function parseOrderBookHistory(raw: string | null): OrderBookObservation[] {
@@ -92,7 +102,7 @@ export function parseOrderBookHistory(raw: string | null): OrderBookObservation[
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed) || parsed.length > MAX_ORDER_BOOK_OBSERVATIONS || !parsed.every(validObservation)) return [];
-    return parsed;
+    return normalizeOrderBookObservations(parsed);
   } catch {
     return [];
   }
@@ -102,7 +112,7 @@ export function serializeOrderBookHistory(history: readonly OrderBookObservation
   if (!Array.isArray(history) || history.length > MAX_ORDER_BOOK_OBSERVATIONS || !history.every(validObservation)) {
     throw new TypeError("Invalid TheTrueTrade order-book research history");
   }
-  return JSON.stringify(history);
+  return JSON.stringify(normalizeOrderBookObservations(history));
 }
 
 /**
