@@ -17,6 +17,7 @@ export type TradeDiagnostics = {
   classifiedTrades: number;
   unclassifiedTrades: number;
   byRegime: TradeGroupStats[];
+  byRegimeAndSide: TradeGroupStats[];
   bySide: TradeGroupStats[];
   byExitReason: TradeGroupStats[];
 };
@@ -92,7 +93,61 @@ export function analyzeTradeOutcomes(trades: Trade[], candles: Candle[], lookbac
     classifiedTrades: classified.length,
     unclassifiedTrades: trades.length - classified.length,
     byRegime: group(labelled.map((item) => ({ ...item.trade, reason: item.regime })), (trade) => trade.reason),
+    byRegimeAndSide: group(labelled.map((item) => ({ ...item.trade, reason: `${item.regime}|${item.trade.side}` })), (trade) => trade.reason),
     bySide: group(trades, (trade) => trade.side),
     byExitReason: group(trades, (trade) => trade.reason || "unspecified"),
   };
+}
+
+
+export type DiagnosticInsight = {
+  key: string;
+  regime: string;
+  side: "long" | "short";
+  sampleSize: number;
+  expectancy: number;
+  netPnl: number;
+  kind: "caution" | "favorable";
+  message: string;
+};
+
+/**
+ * Turns regime/side segments into cautious review prompts.
+ * Eight observations are a minimum screening threshold, not statistical proof.
+ * Insights never change strategy parameters or authorize trading.
+ */
+export function buildDiagnosticInsights(
+  rows: TradeGroupStats[],
+  minimumTrades = 8,
+): DiagnosticInsight[] {
+  if (!Array.isArray(rows) || !Number.isSafeInteger(minimumTrades) || minimumTrades < 5 || minimumTrades > 100) {
+    throw new RangeError("Diagnostic insight minimum sample must be an integer from 5 to 100");
+  }
+  const insights: DiagnosticInsight[] = [];
+  for (const row of rows) {
+    if (!row || !Number.isSafeInteger(row.trades) || row.trades < 0 ||
+        ![row.expectancy, row.netPnl].every(Number.isFinite)) {
+      throw new TypeError("Diagnostic insight rows contain invalid metrics");
+    }
+    if (row.trades < minimumTrades) continue;
+    const [regime, side, extra] = row.key.split("|");
+    if (!regime || (side !== "long" && side !== "short") || extra !== undefined) continue;
+    if (row.expectancy < 0 && row.netPnl < 0) {
+      insights.push({
+        key: row.key, regime, side, sampleSize: row.trades,
+        expectancy: row.expectancy, netPnl: row.netPnl, kind: "caution",
+        message: `Review ${side} entries during ${regime.replaceAll("_", " ")}: this segment has negative net P&L and expectancy. Test a stricter entry filter in walk-forward evaluation before considering any change.`,
+      });
+    } else if (row.expectancy > 0 && row.netPnl > 0) {
+      insights.push({
+        key: row.key, regime, side, sampleSize: row.trades,
+        expectancy: row.expectancy, netPnl: row.netPnl, kind: "favorable",
+        message: `Potentially favorable ${side} segment during ${regime.replaceAll("_", " ")}. Check whether the result persists across unseen periods before relying on it.`,
+      });
+    }
+  }
+  return insights.sort((a, b) =>
+    (a.kind === b.kind ? 0 : a.kind === "caution" ? -1 : 1) ||
+    a.expectancy - b.expectancy || a.key.localeCompare(b.key),
+  );
 }
