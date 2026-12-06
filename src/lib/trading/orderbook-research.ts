@@ -45,6 +45,40 @@ export type OrderBookSamplingCoverage = {
   pressureCounts: Record<OrderBookObservation["pressure"], number>;
 };
 
+export type OrderBookSnapshotQuality = "usable" | "stale" | "invalid" | "insufficient_depth";
+export type OrderBookQualityEvent = {
+  tickerId: string;
+  timestamp: number;
+  quality: OrderBookSnapshotQuality;
+};
+export type OrderBookQualityCounts = Record<OrderBookSnapshotQuality, number> & { total: number };
+
+export function summarizeOrderBookSnapshotQuality(
+  events: readonly OrderBookQualityEvent[],
+  tickerId: string,
+): OrderBookQualityCounts {
+  if (!Array.isArray(events) || !/^[A-Z0-9]+-PERP$/.test(tickerId)) {
+    throw new TypeError("Invalid order-book snapshot quality input");
+  }
+  const seen = new Set<number>();
+  const counts: OrderBookQualityCounts = {
+    usable: 0, stale: 0, invalid: 0, insufficient_depth: 0, total: 0,
+  };
+  for (const event of events) {
+    if (!event || typeof event !== "object" ||
+        typeof event.tickerId !== "string" ||
+        !Number.isSafeInteger(event.timestamp) || event.timestamp < 0 ||
+        !["usable", "stale", "invalid", "insufficient_depth"].includes(event.quality)) {
+      throw new TypeError("Invalid order-book snapshot quality event");
+    }
+    if (event.tickerId !== tickerId || seen.has(event.timestamp)) continue;
+    seen.add(event.timestamp);
+    counts[event.quality] += 1;
+    counts.total += 1;
+  }
+  return counts;
+}
+
 function validObservation(value: unknown): value is OrderBookObservation {
   if (!value || typeof value !== "object") return false;
   const item = value as Partial<OrderBookObservation>;
