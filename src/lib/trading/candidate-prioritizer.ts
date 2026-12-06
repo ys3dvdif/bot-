@@ -34,7 +34,7 @@ function directionFor(field: keyof StrategyParams | null, params: StrategyParams
 
 function contextKey(run: HistoricalEvaluationRun) {
   const policy = JSON.stringify(Object.keys(run.policy).sort().map((key) => [key, run.policy[key as keyof typeof run.policy]]));
-  return JSON.stringify([run.dataLabel, run.candleCount, run.firstCandleAt, run.lastCandleAt, policy]);
+  return JSON.stringify([run.dataFingerprint ?? [run.dataLabel, run.candleCount, run.firstCandleAt, run.lastCandleAt], policy]);
 }
 
 /**
