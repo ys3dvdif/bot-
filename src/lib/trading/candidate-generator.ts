@@ -11,6 +11,7 @@ export type GeneratedCandidate = {
 export type CandidateGenerationResult = {
   candidates: GeneratedCandidate[];
   skippedDuplicates: number;
+  skippedPreviouslyRejected: number;
   skippedInvalid: number;
 };
 
@@ -62,7 +63,7 @@ function candidateValues(base: StrategyParams): { field: keyof StrategyParams; v
  */
 export function generateStrategyCandidates(
   registry: StrategyRegistry,
-  options: { limit?: number } = {},
+  options: { limit?: number; previouslyRejectedSignatures?: readonly string[] } = {},
 ): CandidateGenerationResult {
   const limit = options.limit ?? MAX_CANDIDATES;
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_CANDIDATES) {
@@ -73,9 +74,11 @@ export function generateStrategyCandidates(
   if (!active || active.status !== "active") throw new Error("Active strategy profile is unavailable");
 
   const known = new Set(registry.profiles.map((profile) => strategySignature(profile.params)));
+  const previouslyRejected = new Set(options.previouslyRejectedSignatures ?? []);
   const seen = new Set<string>();
   const candidates: GeneratedCandidate[] = [];
   let skippedDuplicates = 0;
+  let skippedPreviouslyRejected = 0;
   let skippedInvalid = 0;
 
   for (const proposal of candidateValues(active.params)) {
@@ -90,6 +93,10 @@ export function generateStrategyCandidates(
       skippedDuplicates++;
       continue;
     }
+    if (previouslyRejected.has(signature)) {
+      skippedPreviouslyRejected++;
+      continue;
+    }
     seen.add(signature);
     const version = registry.nextVersion + candidates.length;
     const value = String(proposal.value).replace(".", "_");
@@ -101,5 +108,5 @@ export function generateStrategyCandidates(
     });
   }
 
-  return { candidates, skippedDuplicates, skippedInvalid };
+  return { candidates, skippedDuplicates, skippedPreviouslyRejected, skippedInvalid };
 }
