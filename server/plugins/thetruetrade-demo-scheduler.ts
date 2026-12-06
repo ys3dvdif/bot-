@@ -10,12 +10,11 @@ type ScheduledEvent = {
 };
 
 export default definePlugin((nitroApp) => {
-  const registerHook = nitroApp.hooks.hook as unknown as (
-    name: string,
-    handler: (event: ScheduledEvent) => Promise<void>,
-  ) => unknown;
+  const hooks = nitroApp.hooks as unknown as {
+    hook: (name: string, handler: (event: ScheduledEvent) => Promise<void>) => unknown;
+  };
 
-  registerHook("cloudflare:scheduled", async ({ controller, env }) => {
+  hooks.hook("cloudflare:scheduled", async ({ controller, env }) => {
     if (controller.cron !== "* * * * *") return;
     if (!env.BOT_DB) {
       throw new Error("Cloudflare D1 binding BOT_DB is missing; demo worker did not run.");
