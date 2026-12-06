@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Panel, RiskNotice } from "@/components/app/Panel";
 import { getTheTrueTradeMarkets, getTheTrueTradeOrderBook, getPreferredMarketQuote } from "@/lib/trading.functions";
 import { analyzeTheTrueTradeOrderBook } from "@/lib/trading/orderbook-intelligence";
-import { ORDER_BOOK_HISTORY_KEY, appendOrderBookObservation, createOrderBookObservation, evaluateOrderBookForwardOutcomes, parseOrderBookHistory, serializeOrderBookHistory, type OrderBookObservation } from "@/lib/trading/orderbook-research";
+import { ORDER_BOOK_HISTORY_KEY, appendOrderBookObservation, createOrderBookObservation, evaluateOrderBookForwardOutcomes, getOrderBookEvidenceLevel, parseOrderBookHistory, serializeOrderBookHistory, type OrderBookObservation } from "@/lib/trading/orderbook-research";
 
 export const Route = createFileRoute("/markets")({
   head: () => ({
@@ -59,8 +59,13 @@ function MarketsPage() {
   const forwardMetrics = selected ? evaluateOrderBookForwardOutcomes(orderBookHistory, selected) : [];
 
   useEffect(() => {
-    setOrderBookHistory(parseOrderBookHistory(window.localStorage.getItem(ORDER_BOOK_HISTORY_KEY)));
-    setHistoryLoaded(true);
+    try {
+      setOrderBookHistory(parseOrderBookHistory(window.localStorage.getItem(ORDER_BOOK_HISTORY_KEY)));
+    } catch {
+      // Browser privacy settings can make local storage unavailable.
+    } finally {
+      setHistoryLoaded(true);
+    }
   }, []);
 
   useEffect(() => {
@@ -253,7 +258,7 @@ function MarketsPage() {
                       <div key={metric.horizon + "-" + metric.pressure} className="grid grid-cols-2 gap-2 border-b border-border/60 pb-2 text-xs last:border-0 sm:grid-cols-5">
                         <span className="font-medium">{metric.pressure.replaceAll("_", " ")}</span>
                         <span className="text-muted-foreground">+{metric.horizon} snapshots</span>
-                        <span className="text-muted-foreground">{metric.samples} outcomes</span>
+                        <span className="text-muted-foreground">{metric.samples} outcomes · {metric.evidenceLevel === "early" ? "early sample" : metric.evidenceLevel === "developing" ? "developing sample" : "larger descriptive sample"}</span>
                         <span className="text-muted-foreground">{metric.averageForwardReturnPct == null ? "—" : metric.averageForwardReturnPct.toFixed(3) + "% avg return"}</span>
                         <span className="text-muted-foreground">{metric.directionalHitRatePct == null ? "—" : metric.directionalHitRatePct.toFixed(1) + "% directional hit rate"}</span>
                       </div>
@@ -262,7 +267,7 @@ function MarketsPage() {
                 ) : (
                   <p className="mt-2 text-xs text-muted-foreground">Collecting snapshots. Forward outcomes appear after enough later observations are available.</p>
                 )}
-                <p className="mt-2 text-xs text-muted-foreground">Snapshots are collected only while this contract is selected and the page remains open, and are stored locally in this browser (up to 5,000 across contracts). Forward returns compare each pressure observation with later snapshots of the same contract; long collection gaps are skipped. Horizons overlap, samples are correlated, and these descriptive statistics do not establish predictive edge or authorize trades.</p>
+                <p className="mt-2 text-xs text-muted-foreground">Snapshots are collected only while this contract is selected and the page remains open, and are stored locally in this browser (up to 5,000 across contracts). Forward returns compare each pressure observation with later snapshots of the same contract; long collection gaps are skipped. Evidence labels are based only on sample count (under 20, 20–49, or 50+); they are not statistical significance ratings. Horizons overlap, samples are correlated, and these descriptive statistics do not establish predictive edge or authorize trades.</p>
               </div>
             </div>
           ) : <p className="text-sm text-muted-foreground">Choose a contract to inspect depth.</p>}
