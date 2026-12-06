@@ -52,7 +52,7 @@ export function rankCandidateResearchPriorities(
     throw new RangeError("Minimum supporting profiles must be an integer from 1 to 10");
   }
   const byId = new Map(profiles.map((profile) => [profile.id, profile]));
-  const outcomes = new Map<string, { contexts: Set<string>; profiles: Set<string>; returns: number[]; passes: number; total: number }>();
+  const outcomes = new Map<string, { contexts: Set<string>; profiles: Set<string>; observations: Set<string>; returns: number[]; passes: number; total: number }>();
   for (const run of runs) {
     const context = contextKey(run);
     for (const outcome of run.outcomes) {
@@ -63,7 +63,10 @@ export function rankCandidateResearchPriorities(
       if (!field) continue;
       const direction = directionFor(field, profile.params, parent);
       const key = JSON.stringify([profile.parentId, field, direction]);
-      const item = outcomes.get(key) ?? { contexts: new Set<string>(), profiles: new Set<string>(), returns: [], passes: 0, total: 0 };
+      const item = outcomes.get(key) ?? { contexts: new Set<string>(), profiles: new Set<string>(), observations: new Set<string>(), returns: [], passes: 0, total: 0 };
+      const observationKey = JSON.stringify([profile.id, context]);
+      if (item.observations.has(observationKey)) continue;
+      item.observations.add(observationKey);
       item.contexts.add(context);
       item.profiles.add(profile.id);
       item.returns.push(outcome.medianReturnImprovementPct);
