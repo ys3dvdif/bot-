@@ -60,7 +60,8 @@ describe("candidate research prioritization", () => {
     const lowRank = ranked.find((item) => item.changedField === "minScore" && item.direction === "lower");
     const highRank = ranked.find((item) => item.changedField === "minScore" && item.direction === "higher");
     expect(lowRank).toMatchObject({ evidence: "supported", supportingProfiles: 1, distinctContexts: 2 });
-    expect(highRank).toMatchObject({ evidence: "supported", averageReturnImprovementPct: -0.3 });
+    expect(highRank?.evidence).toBe("supported");
+    expect(highRank?.averageReturnImprovementPct).toBeCloseTo(-0.3, 10);
     expect(ranked[0]?.direction).toBe("lower");
   });
 
