@@ -68,7 +68,7 @@ export async function runTheTrueTradeDemoWorkerTick(
     throw new Error("Stored TheTrueTrade demo state is invalid; engine was paused.");
   }
 
-  if (!initial.enabled && !initial.emergency_stop && !initialState.position) return { status: "idle" };
+  if (!initial.enabled && !initialState.position) return { status: "idle" };
 
   const leaseToken = crypto.randomUUID();
   const lease = await db.prepare(`
