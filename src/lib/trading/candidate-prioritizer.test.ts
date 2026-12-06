@@ -15,7 +15,7 @@ function evaluation(candidateId: string, improvement: number, promoted = improve
 }
 function run(id:string,at:number,label:string,result:CandidateEvaluation) {
  return summarizeEvaluationRun({ id,createdAt:at,dataLabel:label,
- candles:Array.from({length:100},(_,index)=>({t:index*60000,o:100,h:102,l:99,c:101,v:10})),
+ candles:Array.from({length:100},(_,index)=>{const offset=label.charCodeAt(0)%7;const open=100+offset;return {t:index*60000,o:open,h:open+2,l:open-1,c:open+1,v:10+offset};}),
  baselineProfileId:"baseline-v1",evaluations:[result],
  policy:{initialCapital:10000,positionPct:10,leverage:1,feePct:0.04,slippagePct:0.02,maintenanceMarginPct:0.5,liquidationFeePct:0.5,
  folds:3,testFraction:0.3,minimumTradesPerFold:3,minimumReturnImprovementPct:0.1,maximumDrawdownPct:15,
