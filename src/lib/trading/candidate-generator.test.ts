@@ -41,7 +41,8 @@ describe("deterministic strategy candidate generation", () => {
     const registry = createStrategyRegistry(DEFAULT_STRATEGY, 1);
     const first = generateStrategyCandidates(registry);
     const rejected = first.candidates[0]!;
-    const next = generateStrategyCandidates(registry, { previouslyRejectedSignatures: [rejected.signature] });
+    const withRejectedProfile = addStrategyCandidate(registry, rejected.id, rejected.params, 2);
+    const next = generateStrategyCandidates(withRejectedProfile, { previouslyRejectedSignatures: [rejected.signature] });
     expect(next.candidates.some((item) => item.signature === rejected.signature)).toBe(false);
     expect(next.skippedPreviouslyRejected).toBe(1);
     expect(next.skippedDuplicates).toBe(0);
