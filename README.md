@@ -163,3 +163,9 @@ The registry serializes with a schema version and rejects corrupt, unsupported, 
 The Markets page derives a read-only snapshot analysis from TheTrueTrade's documented public order book. It measures best bid/ask spread in basis points, quote-notional depth imbalance across up to ten levels, top-level microprice displacement, and top-three depth concentration. A snapshot older than 30 seconds, future-dated beyond tolerance, crossed, unsorted, malformed, or too shallow is rejected and produces no pressure classification.
 
 The labels "bid-side pressure", "ask-side pressure", and "balanced depth" are descriptive microstructure context only. They are not calibrated probabilities, standalone trade signals, or proof of hidden institutional activity. They do not alter candle-based strategy decisions, candidate evaluation, paper orders, or deterministic risk gates. The feature does not retain a time series of snapshots, so it cannot yet establish whether displayed depth predicts subsequent price changes.
+
+### Local order-book observation research
+
+While a contract is selected and the Markets page remains open, fresh TheTrueTrade order-book snapshots are retained in browser local storage (maximum 5,000 observations across contracts). Duplicate contract/timestamp observations are ignored. The research view compares each buy-pressure, sell-pressure, or balanced snapshot with later same-contract mid-prices at 1-, 3-, and 6-snapshot horizons; outcomes crossing long collection gaps are skipped. This history is local to that browser and is not cloud-synchronized or uploaded to an exchange.
+
+Forward outcomes are retrospective and horizons overlap, so observations are correlated. Sample averages and directional hit rates are descriptive only; they are not confidence intervals, a validated predictive edge, or a trade signal. The feature does not alter strategy parameters, candidate promotion, risk controls, or paper/live execution.
