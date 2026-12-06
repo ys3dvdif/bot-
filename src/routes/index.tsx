@@ -190,6 +190,7 @@ function Dashboard() {
           </ul>
         </Panel>
       </div>
+      <TheTrueTradePaperPanel />
       <RiskNotice />
     </div>
   );
