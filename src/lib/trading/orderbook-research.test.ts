@@ -66,6 +66,20 @@ describe("TheTrueTrade order-book research memory", () => {
     expect(buyOne.directionalHitRatePct).toBe(50);
   });
 
+  it("deduplicates same-contract timestamps before counting forward snapshot outcomes", () => {
+    const history = [
+      observation(0, 100, "buy_pressure"),
+      observation(0, 500, "sell_pressure"),
+      observation(10_000, 101, "balanced"),
+      observation(20_000, 102, "balanced"),
+    ];
+    const result = evaluateOrderBookForwardOutcomes(history, "BTCUSDT-PERP", 15_000);
+    const buyOne = result.find((item) => item.horizon === 1 && item.pressure === "buy_pressure")!;
+    expect(buyOne.samples).toBe(1);
+    expect(buyOne.averageForwardReturnPct).toBeCloseTo(1, 10);
+    expect(result.find((item) => item.horizon === 1 && item.pressure === "sell_pressure")?.samples).toBe(0);
+  });
+
   it("skips forward outcomes across collection gaps and isolates contracts", () => {
     const history = [
       observation(0,100,"buy_pressure"),

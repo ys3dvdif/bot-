@@ -274,7 +274,13 @@ export function evaluateOrderBookForwardOutcomes(
       !Number.isFinite(maxGapPerStepMs) || maxGapPerStepMs <= 0) {
     throw new TypeError("Invalid order-book outcome evaluation input");
   }
-  const observations = history.filter((item) => item.tickerId === tickerId).sort((a, b) => a.timestamp - b.timestamp);
+  // Collapse duplicate timestamps before calculating snapshot horizons. Without this,
+  // duplicate records could be counted as separate future snapshots and distort returns.
+  const observations = history
+    .filter((item) => item.tickerId === tickerId)
+    .slice()
+    .sort((a, b) => a.timestamp - b.timestamp)
+    .filter((item, index, items) => index === 0 || item.timestamp !== items[index - 1]!.timestamp);
   return ORDER_BOOK_FORWARD_HORIZONS.flatMap((horizon) =>
     (["buy_pressure", "sell_pressure", "balanced"] as const).map((pressure) => {
       const returns: number[] = [];
