@@ -107,6 +107,14 @@ export async function runTheTrueTradeDemoWorkerTick(
             book.timestamp,
             now,
           );
+        } else if (enabled) {
+          state = {
+            ...state,
+            running: true,
+            lastMessage: intelligence.quality === "fresh"
+              ? state.lastMessage
+              : "Entry/exit evaluation blocked: waiting for a fresh, valid TheTrueTrade order book.",
+          };
         } else if (state.position && intelligence.quality === "fresh") {
           state = closeTheTrueTradePaperPosition(
             { ...state, running: false },
