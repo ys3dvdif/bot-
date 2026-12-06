@@ -14,6 +14,8 @@ export default defineConfig({
     server: { entry: "server" },
   },
   nitro: {
+    // Register explicitly: Nitro v3 does not scan server/ plugins unless serverDir is enabled.
+    plugins: ["./server/plugins/thetruetrade-demo-scheduler.ts"],
     cloudflare: {
       wrangler: {
         d1_databases: [
