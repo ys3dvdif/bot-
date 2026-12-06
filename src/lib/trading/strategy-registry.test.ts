@@ -77,6 +77,19 @@ describe("versioned strategy registry", () => {
     expect(rolled.registry.trialProfileId).toBeNull();
     expect(rolled.registry.profiles.find((p) => p.id === "candidate-a")!.status).toBe("rolled_back");
   });
+  it("rejects stale or out-of-order paper-trial observations", () => {
+    let r = createStrategyRegistry(DEFAULT_STRATEGY, 100);
+    r = addStrategyCandidate(r, "candidate-a", { ...DEFAULT_STRATEGY, minScore: 65 }, 200);
+    r = startPaperTrial(recordCandidateEvaluation(r, "candidate-a", pass("candidate-a")), "candidate-a");
+    const first = observePaperTrial(r, { at: 300, closedTrades: 3, expectancy: 1, drawdownPct: 2 }, { minimumTrades: 5, maximumDrawdownPct: 10 });
+    expect(() => observePaperTrial(first.registry, { at: 300, closedTrades: 4, expectancy: 1, drawdownPct: 2 }, { minimumTrades: 5, maximumDrawdownPct: 10 })).toThrow("chronological");
+    expect(() => observePaperTrial(first.registry, { at: 400, closedTrades: 2, expectancy: 1, drawdownPct: 2 }, { minimumTrades: 5, maximumDrawdownPct: 10 })).toThrow("chronological");
+    expect(parseStrategyRegistry(JSON.stringify({ ...first.registry, observations: [
+      { at: 400, closedTrades: 3, expectancy: 1, drawdownPct: 2 },
+      { at: 350, closedTrades: 4, expectancy: 1, drawdownPct: 2 },
+    ] }))).toBeNull();
+  });
+
   it("rejects mismatched evaluations, overlapping trials and invalid observations", () => {
     let r = createStrategyRegistry(DEFAULT_STRATEGY, 100);
     r = addStrategyCandidate(r, "candidate-a", { ...DEFAULT_STRATEGY, minScore: 65 }, 200);
