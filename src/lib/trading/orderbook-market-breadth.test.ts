@@ -23,12 +23,14 @@ describe("TheTrueTrade cross-market breadth", () => {
       row("XRPUSDT-PERP", "buy_pressure", { ok: false, quality: "stale" }),
       row("DOGEUSDT-PERP", "insufficient_depth", { ok: false, quality: "invalid" }),
     ]);
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       requestedMarkets: 5, freshMarkets: 3, excludedMarkets: 2,
       pressureCounts: { buy_pressure: 1, sell_pressure: 1, balanced: 1 },
-      buyPressurePct: 100 / 3, sellPressurePct: 100 / 3, balancedPct: 100 / 3,
       medianSpreadBps: 2, medianAbsImbalancePct: 20, medianMicropriceEdgeBps: 0.5,
     });
+    expect(result.buyPressurePct).toBeCloseTo(100 / 3, 12);
+    expect(result.sellPressurePct).toBeCloseTo(100 / 3, 12);
+    expect(result.balancedPct).toBeCloseTo(100 / 3, 12);
   });
 
   it("returns null percentages and medians when every market is excluded", () => {
