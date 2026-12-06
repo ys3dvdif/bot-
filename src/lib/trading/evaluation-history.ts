@@ -1,4 +1,5 @@
 import type { CandidateEvaluation } from "./walk-forward";
+import type { Candle } from "./types";
 
 export const EVALUATION_HISTORY_KEY = "yaqoobi-evaluation-history";
 export const MAX_EVALUATION_RUNS = 30;
@@ -73,7 +74,7 @@ function validRun(value: unknown): value is HistoricalEvaluationRun {
   const run = value as Partial<HistoricalEvaluationRun>;
   if (typeof run.id !== "string" || !run.id || !finite(run.createdAt) ||
       typeof run.dataLabel !== "string" || !run.dataLabel ||
-      !Number.isInteger(run.candleCount) || (run.candleCount ?? 0) < 100 ||
+      !Number.isInteger(run.candleCount) || (run.candleCount ?? 0) < 100 ||\n      (run.dataFingerprint !== undefined && (typeof run.dataFingerprint !== "string" || !/^[a-f0-9]{16}$/.test(run.dataFingerprint))) ||
       !finite(run.firstCandleAt) || !finite(run.lastCandleAt) ||
       run.firstCandleAt! >= run.lastCandleAt! ||
       typeof run.baselineProfileId !== "string" || !run.baselineProfileId ||
@@ -120,7 +121,7 @@ export function summarizeEvaluationRun(input: {
   id: string;
   createdAt: number;
   dataLabel: string;
-  candles: { t: number }[];
+  candles: Candle[];
   baselineProfileId: string;
   evaluations: CandidateEvaluation[];
   policy: EvaluationPolicySnapshot;
@@ -130,6 +131,19 @@ export function summarizeEvaluationRun(input: {
       input.candles.some((c, index) => !finite(c.t) || (index > 0 && c.t <= input.candles[index - 1]!.t)) ||
       !input.evaluations.length || !input.policy) throw new RangeError("Invalid historical evaluation run metadata");
 
+  // Two independent 32-bit FNV-1a streams fingerprint the complete ordered OHLCV series.
+  let hashA = 0x811c9dc5;
+  let hashB = 0x9e3779b9;
+  for (const candle of input.candles) {
+    const encoded = [candle.t, candle.o, candle.h, candle.l, candle.c, candle.v].join("|") + ";";
+    for (let index = 0; index < encoded.length; index++) {
+      const code = encoded.charCodeAt(index);
+      hashA = Math.imul(hashA ^ code, 0x01000193);
+      hashB = Math.imul(hashB ^ code, 0x85ebca6b);
+    }
+  }
+  const dataFingerprint = (hashA >>> 0).toString(16).padStart(8, "0") +
+    (hashB >>> 0).toString(16).padStart(8, "0");
   const outcomes = input.evaluations.map((evaluation) => ({
     candidateId: evaluation.candidateId,
     eligible: evaluation.eligible,
