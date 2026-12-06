@@ -76,6 +76,6 @@ describe("evidence-gated diagnostic insights", () => {
 
   it("ignores unclassified or malformed segment labels", () => {
     const rows = [{ key: "unclassified|long", trades: 20, wins: 0, losses: 20, winRatePct: 0, netPnl: -20, expectancy: -1, averageHoldingMs: 1 }];
-    expect(buildDiagnosticInsights(rows)).toEqual([]);
+    expect(buildDiagnosticInsights(rows)).toEqual([]);\n    expect(buildDiagnosticInsights([{ ...rows[0]!, key: "trend_up|sideways" }])).toEqual([]);
   });
 });
