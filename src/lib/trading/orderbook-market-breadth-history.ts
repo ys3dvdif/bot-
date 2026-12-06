@@ -1,0 +1,82 @@
+import type { TheTrueTradeMarketBreadth } from "./orderbook-market-breadth";
+
+export const THE_TRUETRADE_BREADTH_HISTORY_KEY = "thetruetrade-market-breadth-history-v1";
+export const THE_TRUETRADE_BREADTH_HISTORY_LIMIT = 500;
+
+export type TheTrueTradeBreadthObservation = TheTrueTradeMarketBreadth & {
+  timestamp: number;
+};
+
+function isNullableFinite(value: unknown): value is number | null {
+  return value === null || (typeof value === "number" && Number.isFinite(value));
+}
+
+export function isTheTrueTradeBreadthObservation(
+  value: unknown,
+): value is TheTrueTradeBreadthObservation {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Record<string, unknown>;
+  const counts = item.pressureCounts as Record<string, unknown> | null;
+  if (!counts || typeof counts !== "object") return false;
+  const integer = (v: unknown) => Number.isInteger(v) && (v as number) >= 0;
+  if (!Number.isFinite(item.timestamp) ||
+      !integer(item.requestedMarkets) || (item.requestedMarkets as number) > 8 ||
+      !integer(item.freshMarkets) || !integer(item.excludedMarkets) ||
+      (item.freshMarkets as number) + (item.excludedMarkets as number) !== item.requestedMarkets ||
+      !integer(counts.buy_pressure) || !integer(counts.sell_pressure) || !integer(counts.balanced) ||
+      (counts.buy_pressure as number) + (counts.sell_pressure as number) + (counts.balanced as number) !== item.freshMarkets) {
+    return false;
+  }
+  for (const key of ["buyPressurePct", "sellPressurePct", "balancedPct"] as const) {
+    const metric = item[key];
+    if (!isNullableFinite(metric) || (metric !== null && (metric < 0 || metric > 100))) return false;
+  }
+  for (const key of ["medianSpreadBps", "medianAbsImbalancePct", "medianMicropriceEdgeBps"] as const) {
+    if (!isNullableFinite(item[key])) return false;
+  }
+  return true;
+}
+
+export function createTheTrueTradeBreadthObservation(
+  breadth: TheTrueTradeMarketBreadth,
+  timestamp: number,
+): TheTrueTradeBreadthObservation | null {
+  const observation = { ...breadth, timestamp };
+  return isTheTrueTradeBreadthObservation(observation) ? observation : null;
+}
+
+export function appendTheTrueTradeBreadthObservation(
+  history: readonly TheTrueTradeBreadthObservation[],
+  observation: TheTrueTradeBreadthObservation,
+): TheTrueTradeBreadthObservation[] {
+  if (!isTheTrueTradeBreadthObservation(observation)) return [...history];
+  const next = history.filter((item) =>
+    isTheTrueTradeBreadthObservation(item) && item.timestamp !== observation.timestamp
+  );
+  next.push(observation);
+  next.sort((a, b) => a.timestamp - b.timestamp);
+  return next.slice(-THE_TRUETRADE_BREADTH_HISTORY_LIMIT);
+}
+
+export function parseTheTrueTradeBreadthHistory(raw: string | null): TheTrueTradeBreadthObservation[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.reduce<TheTrueTradeBreadthObservation[]>((history, item) => {
+      if (isTheTrueTradeBreadthObservation(item)) {
+        return appendTheTrueTradeBreadthObservation(history, item);
+      }
+      return history;
+    }, []);
+  } catch {
+    return [];
+  }
+}
+
+export function serializeTheTrueTradeBreadthHistory(
+  history: readonly TheTrueTradeBreadthObservation[],
+): string {
+  return JSON.stringify(history.filter(isTheTrueTradeBreadthObservation)
+    .slice(-THE_TRUETRADE_BREADTH_HISTORY_LIMIT));
+}
