@@ -14,7 +14,7 @@ import {
   appendEvaluationRun, EVALUATION_HISTORY_KEY, parseEvaluationHistory,
   serializeEvaluationHistory, summarizeEvaluationRun, type HistoricalEvaluationRun,
 } from "@/lib/trading/evaluation-history";
-import { summarizeCandidateResearchMemory } from "@/lib/trading/research-memory";
+import { findRepeatedlyRejectedCandidates, summarizeCandidateResearchMemory } from "@/lib/trading/research-memory";
 
 export const Route = createFileRoute("/versions")({
   head: () => ({ meta: [
@@ -59,6 +59,8 @@ function Page() {
     ? registry.profiles.find((profile) => profile.id === registry.previousProfileId)
     : undefined;
   const researchMemory = summarizeCandidateResearchMemory(evaluationHistory);
+  const repeatedlyRejected = findRepeatedlyRejectedCandidates(evaluationHistory, registry.profiles);
+  const rejectedSignatures = repeatedlyRejected.map((item) => item.signature);
   async function importHistoricalCsv(file?: File) {
     setDataError("");
     setEvaluationMessage("");
@@ -168,10 +170,11 @@ function Page() {
             <p className="text-sm">Generate up to 12 deterministic, one-parameter strategy variations around the active profile. Existing parameter sets are skipped; generation does not evaluate or activate candidates.</p>
             <p className="mt-1 text-xs text-muted-foreground">Candidates remain pending until validated against chronological historical candles. Synthetic paper-feed results are not used as proof of strategy quality.</p>
           </div>
-          <Button onClick={generateStrategyCandidates} disabled={!!trial}>
+          <Button onClick={() => generateStrategyCandidates(rejectedSignatures)} disabled={!!trial}>
             <GitBranch className="mr-2 h-4 w-4" /> Generate candidates
           </Button>
         </div>
+        <p className="mt-2 text-xs text-muted-foreground">Candidate generation excludes exact parameter profiles rejected in at least two distinct historical data/policy contexts without a recorded pass. A single rejection is not enough to suppress a profile.</p>
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
           <Metric label="Awaiting evaluation" value={String(registry.profiles.filter((profile) => profile.status === "candidate").length)} />
           <Metric label="Passed evaluation" value={String(registry.profiles.filter((profile) => profile.status === "eligible").length)} />
@@ -236,6 +239,22 @@ function Page() {
             </>
           )}
         </div>
+      </Panel>
+      <Panel title="Repeatedly rejected profiles — generation guard">
+        {repeatedlyRejected.length ? (
+          <div className="space-y-2">
+            {repeatedlyRejected.map((item) => (
+              <div key={item.signature} className="rounded-lg border border-border p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-semibold">{item.candidateId}</p>
+                  <span className="text-xs text-muted-foreground">{item.rejectedContexts} independent rejection contexts</span>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">{item.latestReason}</p>
+              </div>
+            ))}
+          </div>
+        ) : <p className="text-sm text-muted-foreground">No profile has met the repeated-rejection threshold. Candidate generation is not suppressing any profile based on research memory.</p>}
+        <p className="mt-2 text-xs text-muted-foreground">This guard is deterministic and auditable, not a predictive model. A later pass on the same parameter profile removes it from the suppression list.</p>
       </Panel>
       <Panel title="Research memory — repeated candidate evidence">
         <p className="mb-3 text-xs text-muted-foreground">This view aggregates archived walk-forward outcomes by immutable candidate ID. It remembers prior passes and rejections across the last 30 saved runs in this browser; it counts distinct data windows and policy variants separately; repeating the same dataset and policy does not create independent evidence.</p>
