@@ -26,7 +26,7 @@ const breadth: TheTrueTradeMarketBreadth = {
 const observation = (timestamp: number): TheTrueTradeBreadthObservation =>
   createTheTrueTradeBreadthObservation(breadth, timestamp)!;
 
-describe("TheTrueTradeTrade breadth history", () => {
+describe("TheTrueTrade breadth history", () => {
   it("creates only finite timestamped observations", () => {
     expect(createTheTrueTradeBreadthObservation(breadth, 1_800_000_000_000)).not.toBeNull();
     expect(createTheTrueTradeBreadthObservation(breadth, Number.NaN)).toBeNull();
