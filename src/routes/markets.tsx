@@ -262,7 +262,7 @@ function MarketsPage() {
                 ) : (
                   <p className="mt-2 text-xs text-muted-foreground">Collecting snapshots. Forward outcomes appear after enough later observations are available.</p>
                 )}
-                <p className="mt-2 text-xs text-muted-foreground">Snapshots are stored locally in this browser only (up to 5,000 across contracts). Forward returns compare each pressure observation with later snapshots of the same contract; long collection gaps are skipped. Horizons overlap, samples are correlated, and these descriptive statistics do not establish predictive edge or authorize trades.</p>
+                <p className="mt-2 text-xs text-muted-foreground">Snapshots are collected only while this contract is selected and the page remains open, and are stored locally in this browser (up to 5,000 across contracts). Forward returns compare each pressure observation with later snapshots of the same contract; long collection gaps are skipped. Horizons overlap, samples are correlated, and these descriptive statistics do not establish predictive edge or authorize trades.</p>
               </div>
             </div>
           ) : <p className="text-sm text-muted-foreground">Choose a contract to inspect depth.</p>}
