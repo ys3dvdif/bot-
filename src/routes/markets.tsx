@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Panel, RiskNotice } from "@/components/app/Panel";
 import { getTheTrueTradeMarkets, getTheTrueTradeOrderBook, getPreferredMarketQuote } from "@/lib/trading.functions";
 import { analyzeTheTrueTradeOrderBook } from "@/lib/trading/orderbook-intelligence";
+import { analyzeOrderBookPressureStability } from "@/lib/trading/orderbook-stability";
 import { ORDER_BOOK_HISTORY_KEY, appendOrderBookObservation, createOrderBookObservation, evaluateOrderBookForwardOutcomes, getOrderBookEvidenceLevel, parseOrderBookHistory, serializeOrderBookHistory, type OrderBookObservation } from "@/lib/trading/orderbook-research";
 
 export const Route = createFileRoute("/markets")({
@@ -57,6 +58,7 @@ function MarketsPage() {
   const latestBook = bookQuery.data?.ok ? bookQuery.data.book : null;
   const selectedHistory = selected ? orderBookHistory.filter((item) => item.tickerId === selected) : [];
   const forwardMetrics = selected ? evaluateOrderBookForwardOutcomes(orderBookHistory, selected) : [];
+  const pressureStability = selected ? analyzeOrderBookPressureStability(orderBookHistory, selected) : null;
 
   useEffect(() => {
     try {
@@ -268,6 +270,23 @@ function MarketsPage() {
                   <p className="mt-2 text-xs text-muted-foreground">Collecting snapshots. Forward outcomes appear after enough later observations are available.</p>
                 )}
                 <p className="mt-2 text-xs text-muted-foreground">Snapshots are collected only while this contract is selected and the page remains open, and are stored locally in this browser (up to 5,000 across contracts). Forward returns compare each pressure observation with later snapshots of the same contract; long collection gaps are skipped. Evidence labels are based only on sample count (under 20, 20–49, or 50+); they are not statistical significance ratings. Horizons overlap, samples are correlated, and these descriptive statistics do not establish predictive edge or authorize trades.</p>
+                {pressureStability && (
+                  <div className="mt-4 border-t border-border pt-3">
+                    <h4 className="text-xs font-semibold">Pressure persistence · latest {pressureStability.snapshots} snapshots</h4>
+                    {pressureStability.snapshots >= 2 ? (
+                      <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-5">
+                        <div><p className="text-xs text-muted-foreground">Pressure changes</p><p className="num text-sm font-semibold">{pressureStability.pressureFlipCount}</p></div>
+                        <div><p className="text-xs text-muted-foreground">Change rate</p><p className="num text-sm font-semibold">{pressureStability.pressureFlipRatePct == null ? "—" : pressureStability.pressureFlipRatePct.toFixed(1) + "%"}</p></div>
+                        <div><p className="text-xs text-muted-foreground">Average run</p><p className="num text-sm font-semibold">{pressureStability.averageRunLength == null ? "—" : pressureStability.averageRunLength.toFixed(1) + " snapshots"}</p></div>
+                        <div><p className="text-xs text-muted-foreground">Longest run</p><p className="num text-sm font-semibold">{pressureStability.longestRun} snapshots</p></div>
+                        <div><p className="text-xs text-muted-foreground">Median snapshot gap</p><p className="num text-sm font-semibold">{pressureStability.medianGapMs == null ? "—" : (pressureStability.medianGapMs / 1000).toFixed(1) + " s"}</p></div>
+                      </div>
+                    ) : (
+                      <p className="mt-2 text-xs text-muted-foreground">At least two saved snapshots are needed to measure pressure persistence.</p>
+                    )}
+                    <p className="mt-2 text-xs text-muted-foreground">Pressure changes are counted only across consecutive observations no more than 30 seconds apart. Long gaps break a persistence run and are excluded from the change-rate denominator. This describes observed label continuity only; it does not establish market direction, predictive strength, or a trade signal.</p>
+                  </div>
+                )}
               </div>
             </div>
           ) : <p className="text-sm text-muted-foreground">Choose a contract to inspect depth.</p>}
