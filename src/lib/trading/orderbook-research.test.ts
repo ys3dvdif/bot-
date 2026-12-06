@@ -33,6 +33,22 @@ describe("TheTrueTrade order-book research memory", () => {
     expect(parseOrderBookHistory("{broken")).toEqual([]);
   });
 
+  it("normalizes legacy local history by timestamp and contract without merging different markets", () => {
+    const history = [
+      observation(20_000, 102, "sell_pressure"),
+      observation(10_000, 100, "buy_pressure"),
+      observation(10_000, 999, "sell_pressure"),
+      observation(10_000, 50, "balanced", "ETHUSDT-PERP"),
+    ];
+    const normalized = parseOrderBookHistory(JSON.stringify(history));
+    expect(normalized.map((item) => [item.tickerId, item.timestamp, item.midPrice])).toEqual([
+      ["BTCUSDT-PERP", 10_000, 100],
+      ["ETHUSDT-PERP", 10_000, 50],
+      ["BTCUSDT-PERP", 20_000, 102],
+    ]);
+    expect(parseOrderBookHistory(serializeOrderBookHistory(history))).toEqual(normalized);
+  });
+
   it("measures later same-contract returns by pressure and horizon", () => {
     const history = [
       observation(0,100,"buy_pressure"),
