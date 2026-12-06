@@ -53,6 +53,17 @@ describe("TheTrueTrade breadth history quality", () => {
     });
   });
 
+  it("measures imbalance and microprice-edge variability across scans", () => {
+    const history = [
+      observation(1_000, { medianAbsImbalancePct: 10, medianMicropriceEdgeBps: -2 }),
+      observation(2_000, { medianAbsImbalancePct: 30, medianMicropriceEdgeBps: 2 }),
+    ];
+    expect(summarizeTheTrueTradeBreadthHistoryQuality(history)).toMatchObject({
+      medianAbsImbalanceStdDevPct: 10,
+      medianMicropriceEdgeStdDevBps: 2,
+    });
+  });
+
   it("returns null for metrics without enough observations and handles empty history", () => {
     expect(summarizeTheTrueTradeBreadthHistoryQuality([])).toMatchObject({
       scans: 0,
