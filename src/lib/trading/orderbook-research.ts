@@ -31,6 +31,20 @@ export type OrderBookForwardMetric = {
   directionalHitRatePct: number | null;
 };
 
+export type OrderBookSamplingCoverage = {
+  tickerId: string;
+  snapshots: number;
+  firstTimestamp: number | null;
+  lastTimestamp: number | null;
+  collectionDurationMs: number;
+  medianGapMs: number | null;
+  maxGapMs: number | null;
+  connectedTransitions: number;
+  longGapTransitions: number;
+  connectedTransitionPct: number | null;
+  pressureCounts: Record<OrderBookObservation["pressure"], number>;
+};
+
 function validObservation(value: unknown): value is OrderBookObservation {
   if (!value || typeof value !== "object") return false;
   const item = value as Partial<OrderBookObservation>;
@@ -92,6 +106,53 @@ export function serializeOrderBookHistory(history: readonly OrderBookObservation
 }
 
 /**
+ * Measures the actual observation coverage for one contract.
+ * Long gaps are reported separately instead of being mistaken for continuous sampling.
+ */
+export function summarizeOrderBookSamplingCoverage(
+  history: readonly OrderBookObservation[],
+  tickerId: string,
+  maxGapPerStepMs = 30_000,
+): OrderBookSamplingCoverage {
+  if (!Array.isArray(history) || !history.every(validObservation) ||
+      !/^[A-Z0-9]+-PERP$/.test(tickerId) ||
+      !Number.isFinite(maxGapPerStepMs) || maxGapPerStepMs <= 0) {
+    throw new TypeError("Invalid order-book sampling coverage input");
+  }
+  const observations = history
+    .filter((item) => item.tickerId === tickerId)
+    .slice()
+    .sort((a, b) => a.timestamp - b.timestamp)
+    .filter((item, index, items) => index === 0 || item.timestamp !== items[index - 1]!.timestamp);
+  const pressureCounts = { buy_pressure: 0, sell_pressure: 0, balanced: 0 };
+  for (const item of observations) pressureCounts[item.pressure] += 1;
+
+  const gaps = observations.slice(1).map((item, index) => item.timestamp - observations[index]!.timestamp);
+  const connectedTransitions = gaps.filter((gap) => gap <= maxGapPerStepMs).length;
+  const longGapTransitions = gaps.length - connectedTransitions;
+  const sortedGaps = [...gaps].sort((a, b) => a - b);
+  const medianGapMs = sortedGaps.length === 0 ? null : sortedGaps.length % 2
+    ? sortedGaps[(sortedGaps.length - 1) / 2]!
+    : (sortedGaps[sortedGaps.length / 2 - 1]! + sortedGaps[sortedGaps.length / 2]!) / 2;
+
+  return {
+    tickerId,
+    snapshots: observations.length,
+    firstTimestamp: observations[0]?.timestamp ?? null,
+    lastTimestamp: observations[observations.length - 1]?.timestamp ?? null,
+    collectionDurationMs: observations.length > 1
+      ? observations[observations.length - 1]!.timestamp - observations[0]!.timestamp
+      : 0,
+    medianGapMs,
+    maxGapMs: gaps.length ? Math.max(...gaps) : null,
+    connectedTransitions,
+    longGapTransitions,
+    connectedTransitionPct: gaps.length ? connectedTransitions / gaps.length * 100 : null,
+    pressureCounts,
+  };
+}
+
+/**
  * Retrospective descriptive study: each pressure snapshot is compared with
  * later same-contract observations. Outcomes with long collection gaps are skipped.
  * Overlapping horizons are correlated; these metrics are not statistical proof.
@@ -123,6 +184,65 @@ export function evaluateOrderBookForwardOutcomes(
         }
         if (!continuous) continue;
         returns.push(((future.midPrice - current.midPrice) / current.midPrice) * 100);
+      }
+      const sorted = [...returns].sort((a, b) => a - b);
+      const median = sorted.length === 0 ? null : sorted.length % 2
+        ? sorted[(sorted.length - 1) / 2]!
+        : (sorted[sorted.length / 2 - 1]! + sorted[sorted.length / 2]!) / 2;
+      const directionalHitRatePct = returns.length === 0 || pressure === "balanced" ? null
+        : (returns.filter((value) => pressure === "buy_pressure" ? value > 0 : value < 0).length / returns.length) * 100;
+      return {
+        horizon, pressure, samples: returns.length, evidenceLevel: getOrderBookEvidenceLevel(returns.length),
+        averageForwardReturnPct: returns.length ? returns.reduce((sum, value) => sum + value, 0) / returns.length : null,
+        medianForwardReturnPct: median,
+        directionalHitRatePct,
+      };
+    }),
+  );
+}
+
+
+/**
+ * Sensitivity check using greedily selected, non-overlapping forward windows
+ * within each pressure/horizon group. This reduces repeated reuse of the same
+ * future snapshots, but groups can still overlap with one another and are not
+ * independent statistical samples.
+ */
+export function evaluateOrderBookNonOverlappingForwardOutcomes(
+  history: readonly OrderBookObservation[],
+  tickerId: string,
+  maxGapPerStepMs = 30_000,
+): OrderBookForwardMetric[] {
+  if (!Array.isArray(history) || !history.every(validObservation) ||
+      !/^[A-Z0-9]+-PERP$/.test(tickerId) ||
+      !Number.isFinite(maxGapPerStepMs) || maxGapPerStepMs <= 0) {
+    throw new TypeError("Invalid non-overlapping order-book outcome evaluation input");
+  }
+  const observations = history
+    .filter((item) => item.tickerId === tickerId)
+    .slice()
+    .sort((a, b) => a.timestamp - b.timestamp)
+    .filter((item, index, items) => index === 0 || item.timestamp !== items[index - 1]!.timestamp);
+
+  return ORDER_BOOK_FORWARD_HORIZONS.flatMap((horizon) =>
+    (["buy_pressure", "sell_pressure", "balanced"] as const).map((pressure) => {
+      const returns: number[] = [];
+      let nextEligibleIndex = 0;
+      for (let index = 0; index + horizon < observations.length; index++) {
+        if (index < nextEligibleIndex) continue;
+        const current = observations[index]!;
+        if (current.pressure !== pressure) continue;
+        const future = observations[index + horizon]!;
+        let continuous = true;
+        for (let step = index + 1; step <= index + horizon; step++) {
+          if (observations[step]!.timestamp - observations[step - 1]!.timestamp > maxGapPerStepMs) {
+            continuous = false;
+            break;
+          }
+        }
+        if (!continuous) continue;
+        returns.push(((future.midPrice - current.midPrice) / current.midPrice) * 100);
+        nextEligibleIndex = index + horizon + 1;
       }
       const sorted = [...returns].sort((a, b) => a - b);
       const median = sorted.length === 0 ? null : sorted.length % 2
