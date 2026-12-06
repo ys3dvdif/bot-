@@ -14,6 +14,7 @@ import {
   appendEvaluationRun, EVALUATION_HISTORY_KEY, parseEvaluationHistory,
   serializeEvaluationHistory, summarizeEvaluationRun, type HistoricalEvaluationRun,
 } from "@/lib/trading/evaluation-history";
+import { summarizeCandidateResearchMemory } from "@/lib/trading/research-memory";
 
 export const Route = createFileRoute("/versions")({
   head: () => ({ meta: [
@@ -57,6 +58,7 @@ function Page() {
   const previous = registry.previousProfileId
     ? registry.profiles.find((profile) => profile.id === registry.previousProfileId)
     : undefined;
+  const researchMemory = summarizeCandidateResearchMemory(evaluationHistory);
   async function importHistoricalCsv(file?: File) {
     setDataError("");
     setEvaluationMessage("");
@@ -234,6 +236,28 @@ function Page() {
             </>
           )}
         </div>
+      </Panel>
+      <Panel title="Research memory — repeated candidate evidence">
+        <p className="mb-3 text-xs text-muted-foreground">This view aggregates archived walk-forward outcomes by immutable candidate ID. It remembers prior passes and rejections across the last 30 saved runs in this browser; it does not treat repeated runs on the same dataset as independent evidence.</p>
+        {researchMemory.length ? (
+          <div className="space-y-2">
+            {researchMemory.slice(0, 12).map((item) => (
+              <div key={item.candidateId} className="rounded-lg border border-border p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-semibold">{item.candidateId}</p>
+                  <span className="text-xs text-muted-foreground">{item.evaluations} evaluation{item.evaluations === 1 ? "" : "s"} · {item.distinctDatasets} dataset window{item.distinctDatasets === 1 ? "" : "s"}</span>
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-muted-foreground sm:grid-cols-4">
+                  <span>Passed: {item.passed}</span>
+                  <span>Rejected: {item.rejected}</span>
+                  <span>Average median return Δ: {item.averageReturnImprovementPct.toFixed(2)}%</span>
+                  <span>Worst drawdown: {item.worstDrawdownPct.toFixed(2)}%</span>
+                </div>
+                <p className="mt-2 text-xs text-muted-foreground">Latest: {new Date(item.latestAt).toLocaleString()} · {item.latestReason}</p>
+              </div>
+            ))}
+          </div>
+        ) : <p className="text-sm text-muted-foreground">No archived candidate evidence yet. Run a historical walk-forward evaluation to begin building research memory.</p>}
       </Panel>
       <Panel title="Saved evaluation history">
         <p className="mb-3 text-xs text-muted-foreground">Up to 30 recent runs are saved in this browser. Only dataset metadata and fold-level metrics are retained; raw candles and individual trades are not stored. File names do not verify data provenance.</p>
