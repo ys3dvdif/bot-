@@ -14,10 +14,18 @@ export type OrderBookObservation = {
   spreadBps: number;
 };
 
+export type OrderBookEvidenceLevel = "early" | "developing" | "larger_sample";
+
+export function getOrderBookEvidenceLevel(samples: number): OrderBookEvidenceLevel {
+  if (!Number.isSafeInteger(samples) || samples < 0) throw new RangeError("Sample count must be a non-negative safe integer");
+  return samples >= 50 ? "larger_sample" : samples >= 20 ? "developing" : "early";
+}
+
 export type OrderBookForwardMetric = {
   horizon: number;
   pressure: OrderBookObservation["pressure"];
   samples: number;
+  evidenceLevel: OrderBookEvidenceLevel;
   averageForwardReturnPct: number | null;
   medianForwardReturnPct: number | null;
   directionalHitRatePct: number | null;
@@ -123,7 +131,7 @@ export function evaluateOrderBookForwardOutcomes(
       const directionalHitRatePct = returns.length === 0 || pressure === "balanced" ? null
         : (returns.filter((value) => pressure === "buy_pressure" ? value > 0 : value < 0).length / returns.length) * 100;
       return {
-        horizon, pressure, samples: returns.length,
+        horizon, pressure, samples: returns.length, evidenceLevel: getOrderBookEvidenceLevel(returns.length),
         averageForwardReturnPct: returns.length ? returns.reduce((sum, value) => sum + value, 0) / returns.length : null,
         medianForwardReturnPct: median,
         directionalHitRatePct,
