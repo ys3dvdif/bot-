@@ -8,8 +8,8 @@ const NOW = 1_800_000_000_000;
 function intelligence(bidQty: number, askQty: number) {
   return analyzeTheTrueTradeOrderBook({
     tickerId: "BTCUSDT-PERP", timestamp: NOW,
-    bids: [{ price: 99.9, amount: bidQty }, { price: 99.8, amount: bidQty }, { price: 99.7, amount: bidQty }],
-    asks: [{ price: 100.1, amount: askQty }, { price: 100.2, amount: askQty }, { price: 100.3, amount: askQty }],
+    bids: [{ price: 99.95, amount: bidQty }, { price: 99.85, amount: bidQty }, { price: 99.75, amount: bidQty }],
+    asks: [{ price: 100.05, amount: askQty }, { price: 100.15, amount: askQty }, { price: 100.25, amount: askQty }],
     spread: 0.2, spreadPct: 0.2,
   }, NOW);
 }
@@ -40,8 +40,8 @@ describe("TheTrueTrade demo paper engine", () => {
     expect(state.position).not.toBeNull();
     const adverse = analyzeTheTrueTradeOrderBook({
       tickerId: "BTCUSDT-PERP", timestamp: NOW + 4,
-      bids: [{ price: 99, amount: 20 }, { price: 98.9, amount: 20 }, { price: 98.8, amount: 20 }],
-      asks: [{ price: 99.2, amount: 1 }, { price: 99.3, amount: 1 }, { price: 99.4, amount: 1 }],
+      bids: [{ price: 99, amount: 1 }, { price: 98.99, amount: 1 }, { price: 98.98, amount: 1 }],
+      asks: [{ price: 99.06, amount: 20 }, { price: 99.07, amount: 20 }, { price: 99.08, amount: 20 }],
       spread: 0.2, spreadPct: 0.2,
     }, NOW + 4);
     state = applyTheTrueTradePaperSnapshot(state, adverse, NOW + 4, NOW + 4);
