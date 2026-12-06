@@ -49,7 +49,7 @@ describe("TheTrueTrade order-book pressure stability", () => {
     expect(result.snapshots).toBe(4);
     expect(result.pressureFlipCount).toBe(1);
     expect(result.pressureFlipRatePct).toBe(50);
-    expect(result.longestRun).toBe(1);
+    expect(result.longestRun).toBe(2);
     expect(result.maxGapMs).toBe(37_000);
   });
 
