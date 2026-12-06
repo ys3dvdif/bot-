@@ -116,7 +116,7 @@ describe("TheTrueTrade order-book research memory", () => {
       requests: 3,
       succeeded: 2,
       failed: 1,
-      failureRatePct: 100 / 3,
+      failureRatePct: 1 / 3 * 100,
       lastRequestTimestamp: 4_000,
       lastOutcome: "success",
     });
