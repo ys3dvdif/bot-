@@ -82,7 +82,7 @@ function buyPressureFetch(): typeof fetch {
 }
 
 describe("TheTrueTrade durable demo worker", () => {
-  it("stays idle when the persistent demo is disabled and has no open position", async () => {
+  it("records a scheduled heartbeat while the persistent demo is paused", async () => {
     const db = new FakeDatabase(row(0), null);
     let fetched = false;
     const fetcher: typeof fetch = async () => {
@@ -95,6 +95,9 @@ describe("TheTrueTrade durable demo worker", () => {
     expect(result.status).toBe("idle");
     expect(fetched).toBe(false);
     expect(db.batchStatements).toHaveLength(0);
+    expect(db.runs).toHaveLength(1);
+    expect(db.runs[0]?.sql).toContain("last_tick_at = ?");
+    expect(db.runs[0]?.values).toEqual([NOW, NOW]);
   });
 
   it("does not run a second tick while another worker lease is active", async () => {
