@@ -101,11 +101,9 @@ The backtest page reports three separate views: the full historical simulation, 
 
 ### Futures funding and liquidation assumptions in backtests
 
-The backtest fetches historical funding settlements and mark-price OHLC alongside trade OHLCV. Signed funding cash flows use each settlement's recorded mark price; negative rates reverse the direction of the payment. Mark-price highs/lows drive liquidation triggers. A constant funding rate remains available only as an offline/manual fallback when no historical funding events are supplied. The liquidation threshold is still an explicit simplified assumption based on leverage and a user-supplied maintenance-margin percentage; it is not exchange-exact and does not reproduce notional brackets, account margin mode, insurance/ADL, partial liquidation, or exact liquidation fees.
 
 ### Historical futures funding and liquidation inputs
 
-Backtesting now retrieves three aligned public USD-M data sets from Binance: last-trade OHLCV, mark-price OHLC, and the actual funding-rate settlement history (including each settlement's associated mark price). Funding cash flows use the historical signed rate and settlement mark price at each funding timestamp. Liquidation triggers use mark-price candle highs/lows rather than last-trade OHLC. The backtest fails closed if the mark-price candle timestamps do not align with the trade candles or if the historical derivatives feeds are unavailable.
 
 The liquidation threshold remains an explicit approximation based on the configured maintenance-margin percentage and leverage. It does not reproduce Binance's symbol/position notional brackets, exact maintenance tiers, margin mode, insurance-fund execution, or account-specific liquidation fee. Mark-price OHLC also cannot reconstruct the exact order of intrabar events. The UI discloses these limitations; do not treat this as an exchange-exact liquidation simulator.
 
@@ -117,7 +115,6 @@ Backtest results separate reconstructed gross P&L from net closed-trade P&L and 
 
 ### Account-specific maintenance-margin brackets
 
-When both `BINANCE_API_KEY` and `BINANCE_API_SECRET` are configured as server-side secrets, the backtest reads the authenticated, read-only `GET /fapi/v1/leverageBracket` endpoint and applies the returned notional tiers, maintenance ratios, cumulative maintenance amounts and leverage limits to simulated isolated positions. Credentials are never returned to the browser and this request cannot place or modify orders. The endpoint is USER_DATA and requires a signed request; use a dedicated read-only key with no trading or withdrawal permissions. If credentials are absent, the explicitly labeled flat maintenance-margin assumption remains in use. Adjusted bracket multipliers are rejected safely until their semantics are implemented. The current bracket snapshot is applied retrospectively across the historical test because historical account bracket snapshots are not available through this flow. This is still an isolated-margin estimate, not a full exchange liquidation simulator; cross margin, multi-asset collateral, fee reserves, funding-induced margin changes and intrabar event ordering remain simplified.
 
 
 ### Top-of-book quote selection
