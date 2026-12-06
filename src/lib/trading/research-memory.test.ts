@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { summarizeCandidateResearchMemory } from "./research-memory";
+import { findRepeatedlyRejectedCandidates, summarizeCandidateResearchMemory } from "./research-memory";
+import { createStrategyRegistry, addStrategyCandidate } from "./strategy-registry";
+import { generateStrategyCandidates } from "./candidate-generator";
+import { DEFAULT_STRATEGY } from "./types";
 import { summarizeEvaluationRun } from "./evaluation-history";
 import type { CandidateEvaluation } from "./walk-forward";
 
