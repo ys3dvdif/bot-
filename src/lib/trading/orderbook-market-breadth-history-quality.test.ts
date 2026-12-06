@@ -93,7 +93,7 @@ describe("TheTrueTrade breadth history quality", () => {
       { ...observation(2_000), freshMarkets: 9 } as TheTrueTradeBreadthObservation,
     ]);
     expect(result.scans).toBe(1);
-    expect(result.medianSpreadStdDevBps).toBe(0);
+    expect(result.medianSpreadStdDevBps).toBeNull();
   });
 
   it("rejects invalid continuity thresholds", () => {
