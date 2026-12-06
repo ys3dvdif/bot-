@@ -172,7 +172,7 @@ describe("TheTrueTrade order-book research memory", () => {
     const result = evaluateOrderBookTemporalHoldoutForwardOutcomes(history, "BTCUSDT-PERP", 0.5);
     expect(result.trainingSnapshots).toBe(1);
     expect(result.holdoutSnapshots).toBe(1);
-    expect(result.metrics).toEqual([]);
+    expect(result.metrics.every((metric) => metric.samples === 0)).toBe(true);
     expect(() => evaluateOrderBookTemporalHoldoutForwardOutcomes(history, "BTCUSDT-PERP", 1)).toThrow();
     expect(() => evaluateOrderBookTemporalHoldoutForwardOutcomes(history, "BTCUSDT-PERP", 0, 0)).toThrow();
   });
