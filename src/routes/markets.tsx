@@ -1,13 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Activity, RefreshCw, RadioTower } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Panel, RiskNotice } from "@/components/app/Panel";
 import { getTheTrueTradeMarkets, getTheTrueTradeOrderBook, getPreferredMarketQuote } from "@/lib/trading.functions";
 import { analyzeTheTrueTradeOrderBook } from "@/lib/trading/orderbook-intelligence";
+import { ORDER_BOOK_HISTORY_KEY, appendOrderBookObservation, createOrderBookObservation, evaluateOrderBookForwardOutcomes, parseOrderBookHistory, serializeOrderBookHistory, type OrderBookObservation } from "@/lib/trading/orderbook-research";
 
 export const Route = createFileRoute("/markets")({
   head: () => ({
@@ -28,6 +29,8 @@ function MarketsPage() {
   const fetchPreferredQuote = useServerFn(getPreferredMarketQuote);
   const [selected, setSelected] = useState("");
   const [quoteSide, setQuoteSide] = useState<"buy" | "sell">("buy");
+  const [orderBookHistory, setOrderBookHistory] = useState<OrderBookObservation[]>([]);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
   const marketsQuery = useQuery({
     queryKey: ["thetruetrade-markets"],
     queryFn: () => fetchMarkets(),
@@ -51,6 +54,32 @@ function MarketsPage() {
     retry: 1,
   });
   const markets = marketsQuery.data?.ok ? marketsQuery.data.markets : [];
+  const latestBook = bookQuery.data?.ok ? bookQuery.data.book : null;
+  const selectedHistory = selected ? orderBookHistory.filter((item) => item.tickerId === selected) : [];
+  const forwardMetrics = selected ? evaluateOrderBookForwardOutcomes(orderBookHistory, selected) : [];
+
+  useEffect(() => {
+    setOrderBookHistory(parseOrderBookHistory(window.localStorage.getItem(ORDER_BOOK_HISTORY_KEY)));
+    setHistoryLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    if (!historyLoaded) return;
+    try {
+      window.localStorage.setItem(ORDER_BOOK_HISTORY_KEY, serializeOrderBookHistory(orderBookHistory));
+    } catch {
+      // Local research memory is optional; market data display must keep working if storage is unavailable.
+    }
+  }, [historyLoaded, orderBookHistory]);
+
+  useEffect(() => {
+    if (!historyLoaded || !selected || !latestBook) return;
+    const intelligence = analyzeTheTrueTradeOrderBook(latestBook);
+    const observation = createOrderBookObservation(selected, intelligence, latestBook.timestamp);
+    if (observation) {
+      setOrderBookHistory((current) => appendOrderBookObservation(current, observation));
+    }
+  }, [historyLoaded, latestBook, selected]);
 
   return (
     <div className="space-y-4">
@@ -213,6 +242,28 @@ function MarketsPage() {
                   </div>
                 );
               })()}
+              <div className="rounded-lg border border-border p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold">Observed pressure research · this browser</h3>
+                  <span className="text-xs text-muted-foreground">{selectedHistory.length} saved snapshots</span>
+                </div>
+                {selectedHistory.length >= 2 ? (
+                  <div className="mt-3 space-y-2">
+                    {forwardMetrics.map((metric) => (
+                      <div key={metric.horizon + "-" + metric.pressure} className="grid grid-cols-2 gap-2 border-b border-border/60 pb-2 text-xs last:border-0 sm:grid-cols-5">
+                        <span className="font-medium">{metric.pressure.replaceAll("_", " ")}</span>
+                        <span className="text-muted-foreground">+{metric.horizon} snapshots</span>
+                        <span className="text-muted-foreground">{metric.samples} outcomes</span>
+                        <span className="text-muted-foreground">{metric.averageForwardReturnPct == null ? "—" : metric.averageForwardReturnPct.toFixed(3) + "% avg return"}</span>
+                        <span className="text-muted-foreground">{metric.directionalHitRatePct == null ? "—" : metric.directionalHitRatePct.toFixed(1) + "% directional hit rate"}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-2 text-xs text-muted-foreground">Collecting snapshots. Forward outcomes appear after enough later observations are available.</p>
+                )}
+                <p className="mt-2 text-xs text-muted-foreground">Snapshots are stored locally in this browser only (up to 5,000 across contracts). Forward returns compare each pressure observation with later snapshots of the same contract; long collection gaps are skipped. Horizons overlap, samples are correlated, and these descriptive statistics do not establish predictive edge or authorize trades.</p>
+              </div>
             </div>
           ) : <p className="text-sm text-muted-foreground">Choose a contract to inspect depth.</p>}
         </Panel>
