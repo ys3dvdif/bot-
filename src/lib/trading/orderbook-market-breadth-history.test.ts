@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   THE_TRUETRADE_BREADTH_HISTORY_LIMIT,
   appendTheTrueTradeBreadthObservation,
+  compareTheTrueTradeBreadthObservations,
   createTheTrueTradeBreadthObservation,
   isTheTrueTradeBreadthObservation,
   parseTheTrueTradeBreadthHistory,
@@ -59,6 +60,32 @@ describe("TheTrueTrade breadth history", () => {
     expect(parseTheTrueTradeBreadthHistory(raw).map((item) => item.timestamp)).toEqual([10, 30]);
     expect(parseTheTrueTradeBreadthHistory("{broken")).toEqual([]);
     expect(parseTheTrueTradeBreadthHistory(JSON.stringify({ timestamp: 1 }))).toEqual([]);
+  });
+
+
+  it("compares chronological scans and leaves unavailable metric deltas null", () => {
+    const previous = observation(100);
+    const current = {
+      ...observation(300),
+      freshMarkets: 2,
+      excludedMarkets: 1,
+      pressureCounts: { buy_pressure: 0, sell_pressure: 1, balanced: 1 },
+      buyPressurePct: 0,
+      sellPressurePct: 50,
+      balancedPct: 50,
+      medianSpreadBps: 3,
+      medianMicropriceEdgeBps: null,
+    };
+    expect(compareTheTrueTradeBreadthObservations(current, previous)).toMatchObject({
+      elapsedMs: 200,
+      freshMarketsDelta: -1,
+      buyPressureDeltaPct: -100 / 3,
+      sellPressureDeltaPct: 50 - 100 / 3,
+      balancedDeltaPct: 50 - 100 / 3,
+      medianSpreadDeltaBps: 1,
+      medianMicropriceEdgeDeltaBps: null,
+    });
+    expect(compareTheTrueTradeBreadthObservations(previous, current)).toBeNull();
   });
 
   it("round-trips validated observations through JSON storage", () => {
