@@ -1,4 +1,6 @@
 import type { HistoricalEvaluationRun } from "./evaluation-history";
+import { strategySignature } from "./candidate-generator";
+import type { StrategyProfile } from "./strategy-registry";
 
 export type CandidateResearchMemory = {
   candidateId: string;
@@ -77,4 +79,55 @@ export function summarizeCandidateResearchMemory(
     averageReturnImprovementPct: item.returnTotal / item.evaluations,
     worstDrawdownPct: item.worstDrawdownPct,
   })).sort((a, b) => b.evaluations - a.evaluations || b.latestAt - a.latestAt);
+}
+
+
+export type RepeatedlyRejectedCandidate = {
+  candidateId: string;
+  signature: string;
+  rejectedContexts: number;
+  latestReason: string;
+};
+
+/**
+ * Returns parameter signatures rejected in at least two distinct data/policy contexts
+ * with no recorded pass. Missing profile snapshots are ignored rather than guessed.
+ */
+export function findRepeatedlyRejectedCandidates(
+  runs: HistoricalEvaluationRun[],
+  profiles: readonly StrategyProfile[],
+  minimumRejectedContexts = 2,
+): RepeatedlyRejectedCandidate[] {
+  if (!Number.isInteger(minimumRejectedContexts) || minimumRejectedContexts < 2 || minimumRejectedContexts > 10) {
+    throw new RangeError("Minimum rejected contexts must be an integer from 2 to 10");
+  }
+  const profileById = new Map(profiles.map((profile) => [profile.id, profile]));
+  const evidence = new Map<string, { rejected: Set<string>; passed: boolean; latestAt: number; latestReason: string }>();
+  for (const run of runs) {
+    const datasetKey = [run.dataLabel, run.candleCount, run.firstCandleAt, run.lastCandleAt].join("|");
+    const policyKey = JSON.stringify(Object.keys(run.policy).sort().map((key) => [key, run.policy[key as keyof typeof run.policy]]));
+    const contextKey = JSON.stringify([datasetKey, policyKey]);
+    for (const outcome of run.outcomes) {
+      const profile = profileById.get(outcome.candidateId);
+      if (!profile) continue;
+      const signature = strategySignature(profile.params);
+      const item = evidence.get(signature) ?? { rejected: new Set<string>(), passed: false, latestAt: -Infinity, latestReason: "" };
+      if (outcome.promoted) item.passed = true;
+      else item.rejected.add(contextKey);
+      if (run.createdAt >= item.latestAt) {
+        item.latestAt = run.createdAt;
+        item.latestReason = outcome.reason;
+      }
+      evidence.set(signature, item);
+    }
+  }
+  return [...evidence.entries()]
+    .filter(([, item]) => !item.passed && item.rejected.size >= minimumRejectedContexts)
+    .map(([signature, item]) => ({
+      candidateId: profiles.find((profile) => strategySignature(profile.params) === signature)?.id ?? "unknown",
+      signature,
+      rejectedContexts: item.rejected.size,
+      latestReason: item.latestReason,
+    }))
+    .sort((a, b) => b.rejectedContexts - a.rejectedContexts || a.candidateId.localeCompare(b.candidateId));
 }
