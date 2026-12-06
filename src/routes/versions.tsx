@@ -15,6 +15,7 @@ import {
   serializeEvaluationHistory, summarizeEvaluationRun, type HistoricalEvaluationRun,
 } from "@/lib/trading/evaluation-history";
 import { findRepeatedlyRejectedCandidates, summarizeCandidateResearchMemory } from "@/lib/trading/research-memory";
+import { rankCandidateResearchPriorities } from "@/lib/trading/candidate-prioritizer";
 
 export const Route = createFileRoute("/versions")({
   head: () => ({ meta: [
@@ -61,6 +62,11 @@ function Page() {
   const researchMemory = summarizeCandidateResearchMemory(evaluationHistory);
   const repeatedlyRejected = findRepeatedlyRejectedCandidates(evaluationHistory, registry.profiles);
   const rejectedSignatures = repeatedlyRejected.map((item) => item.signature);
+  const pendingResearchPriorities = rankCandidateResearchPriorities(
+    registry.profiles.filter((profile) => profile.status === "candidate"),
+    evaluationHistory,
+    registry.profiles,
+  );
   async function importHistoricalCsv(file?: File) {
     setDataError("");
     setEvaluationMessage("");
@@ -180,6 +186,32 @@ function Page() {
           <Metric label="Passed evaluation" value={String(registry.profiles.filter((profile) => profile.status === "eligible").length)} />
           <Metric label="Rejected / retired" value={String(registry.profiles.filter((profile) => profile.status === "retired" && profile.evaluation).length)} />
         </div>
+      </Panel>
+
+      <Panel title="Research-based candidate priority">
+        {pendingResearchPriorities.length ? (
+          <div className="space-y-2">
+            {pendingResearchPriorities.map((item, index) => (
+              <div key={item.candidateId} className="rounded-lg border border-border p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-semibold">#{index + 1} · {item.candidateId}</p>
+                  <span className="text-xs text-muted-foreground">{item.evidence === "supported" ? "Historical evidence available" : "Insufficient evidence"}</span>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {item.changedField ?? "Unclassified parameter"} · {item.direction} · {item.supportingProfiles} related profiles · {item.distinctContexts} distinct data/policy contexts
+                </p>
+                {item.evidence === "supported" ? (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Average historical median return change: {item.averageReturnImprovementPct!.toFixed(2)}% · Historical pass rate: {item.passRatePct!.toFixed(1)}%
+                  </p>
+                ) : (
+                  <p className="mt-1 text-xs text-muted-foreground">Neutral ordering only; no reliable sibling evidence is available yet.</p>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : <p className="text-sm text-muted-foreground">Generate candidates to see their research priority.</p>}
+        <p className="mt-2 text-xs text-muted-foreground">Ranking is descriptive, based on previously evaluated one-parameter siblings with the same parent and direction. It is not a predicted win rate, does not alter evaluation gates, and never activates a strategy.</p>
       </Panel>
 
       <Panel title="Historical candidate evaluation">
