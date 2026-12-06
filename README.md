@@ -209,3 +209,8 @@ The Markets page separately counts client-side order-book fetch attempts for the
 ### TheTrueTrade order-book request latency
 
 The current-page-session request diagnostics also measure client-observed elapsed time for each order-book fetch attempt, including failed attempts and query retries. The Markets page reports median, nearest-rank p95, maximum latency, and requests taking at least two seconds. These timings include browser-to-server and application overhead as observed by this client; they are not exchange-internal latency or a network SLA. The bounded session sample is limited to the latest 5,000 attempts and resets with the page session. Latency diagnostics are informational only and do not change data acceptance, strategy, risk, or trading permissions.
+
+
+### TheTrueTrade-only strategy research page
+
+The Strategy page no longer requests Binance USD-M Futures candles. The currently documented TheTrueTrade public API provides contract summaries and order-book snapshots, but no documented historical OHLCV/candlestick endpoint. The page now directs users to the TheTrueTrade Markets research view and clearly lists what is available versus what is required before candle-based multi-timeframe strategy validation. Offline CSV backtests remain possible, but file provenance is not independently verified. This UI change does not alter the legacy offline research modules or enable live trading.
