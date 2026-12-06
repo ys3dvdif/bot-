@@ -9,6 +9,7 @@ import { Panel, RiskNotice } from "@/components/app/Panel";
 import { getTheTrueTradeMarkets, getTheTrueTradeOrderBook, getPreferredMarketQuote, researchTheTrueTradeMarketsFn } from "@/lib/trading.functions";
 import { analyzeTheTrueTradeOrderBook } from "@/lib/trading/orderbook-intelligence";
 import { analyzeOrderBookPressureStability } from "@/lib/trading/orderbook-stability";
+import { summarizeTheTrueTradeMarketBreadth } from "@/lib/trading/orderbook-market-breadth";
 import { ORDER_BOOK_HISTORY_KEY, appendOrderBookObservation, createOrderBookObservation, evaluateOrderBookForwardOutcomes, evaluateOrderBookNonOverlappingForwardOutcomes, evaluateOrderBookTemporalHoldoutForwardOutcomes, getOrderBookEvidenceLevel, parseOrderBookHistory, serializeOrderBookHistory, summarizeOrderBookRequestHealth, summarizeOrderBookSamplingCoverage, summarizeOrderBookSnapshotQuality, type OrderBookObservation, type OrderBookQualityEvent, type OrderBookRequestEvent } from "@/lib/trading/orderbook-research";
 
 export const Route = createFileRoute("/markets")({
@@ -85,6 +86,9 @@ function MarketsPage() {
     retry: 1,
   });
   const markets = marketsQuery.data?.ok ? marketsQuery.data.markets : [];
+  const marketBreadth = researchQuery.data?.observations
+    ? summarizeTheTrueTradeMarketBreadth(researchQuery.data.observations)
+    : null;
   const latestBook = bookQuery.data?.ok ? bookQuery.data.book : null;
   const selectedHistory = selected ? orderBookHistory.filter((item) => item.tickerId === selected) : [];
   const forwardMetrics = selected ? evaluateOrderBookForwardOutcomes(orderBookHistory, selected) : [];
@@ -269,6 +273,24 @@ function MarketsPage() {
                 <p key={row.tickerId + "-explanation"} className="mt-1 text-xs text-muted-foreground">{row.tickerId}: {row.explanation}</p>
               ))}
               <p className="mt-3 text-xs text-muted-foreground">Fetched {new Date(researchQuery.data.fetchedAt).toLocaleTimeString()} · {researchQuery.data.interpretation}</p>
+              {marketBreadth && (
+                <div className="mt-4 rounded-lg border border-border p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold">Cross-market breadth · descriptive summary</h3>
+                    <Badge variant="outline">{marketBreadth.freshMarkets}/{marketBreadth.requestedMarkets} fresh markets</Badge>
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <div><p className="text-xs text-muted-foreground">Buy-pressure share</p><p className="num text-sm font-semibold">{marketBreadth.buyPressurePct == null ? "—" : marketBreadth.buyPressurePct.toFixed(1) + "%"}</p><p className="text-xs text-muted-foreground">{marketBreadth.pressureCounts.buy_pressure} markets</p></div>
+                    <div><p className="text-xs text-muted-foreground">Sell-pressure share</p><p className="num text-sm font-semibold">{marketBreadth.sellPressurePct == null ? "—" : marketBreadth.sellPressurePct.toFixed(1) + "%"}</p><p className="text-xs text-muted-foreground">{marketBreadth.pressureCounts.sell_pressure} markets</p></div>
+                    <div><p className="text-xs text-muted-foreground">Balanced share</p><p className="num text-sm font-semibold">{marketBreadth.balancedPct == null ? "—" : marketBreadth.balancedPct.toFixed(1) + "%"}</p><p className="text-xs text-muted-foreground">{marketBreadth.pressureCounts.balanced} markets</p></div>
+                    <div><p className="text-xs text-muted-foreground">Excluded markets</p><p className="num text-sm font-semibold">{marketBreadth.excludedMarkets}</p><p className="text-xs text-muted-foreground">Stale, invalid or shallow</p></div>
+                    <div><p className="text-xs text-muted-foreground">Median spread</p><p className="num text-sm font-semibold">{marketBreadth.medianSpreadBps == null ? "—" : marketBreadth.medianSpreadBps.toFixed(2) + " bps"}</p></div>
+                    <div><p className="text-xs text-muted-foreground">Median absolute imbalance</p><p className="num text-sm font-semibold">{marketBreadth.medianAbsImbalancePct == null ? "—" : marketBreadth.medianAbsImbalancePct.toFixed(1) + "%"}</p></div>
+                    <div><p className="text-xs text-muted-foreground">Median microprice edge</p><p className="num text-sm font-semibold">{marketBreadth.medianMicropriceEdgeBps == null ? "—" : marketBreadth.medianMicropriceEdgeBps.toFixed(2) + " bps"}</p></div>
+                  </div>
+                  <p className="mt-3 text-xs text-muted-foreground">Only fresh, usable snapshots contribute to percentages and medians. This cross-market breadth is descriptive context—not a prediction, calibrated probability, trade signal, or execution instruction.</p>
+                </div>
+              )}
             </div>
           )}
           {researchQuery.isError && <p role="alert" className="text-sm text-destructive">Multi-market research request failed. Refresh the market list and try again.</p>}
