@@ -207,6 +207,26 @@ function Page() {
                 ) : (
                   <p className="mt-1 text-xs text-muted-foreground">Neutral ordering only; no reliable sibling evidence is available yet.</p>
                 )}
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  {Object.values(item.regimeBreakdown).map((regime) => (
+                    <div key={regime.regime} className="rounded-md bg-muted/30 p-2 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium">{regime.regime.replaceAll("_", " ")}</span>
+                        <span className="text-muted-foreground">{regime.evidence === "supported" ? "Evidence available" : "Insufficient sample"}</span>
+                      </div>
+                      <p className="mt-1 text-muted-foreground">
+                        {regime.supportingProfiles} profiles · {regime.distinctContexts} independent contexts · {regime.candidateTrades} candidate trades
+                      </p>
+                      {regime.evidence === "supported" ? (
+                        <p className="mt-1 text-muted-foreground">
+                          Average return Δ {regime.averageReturnImprovementPct!.toFixed(2)}% · Expectancy Δ {regime.averageExpectancyChange!.toFixed(4)} · Worst DD {regime.worstCandidateDrawdownPct!.toFixed(2)}%
+                        </p>
+                      ) : (
+                        <p className="mt-1 text-muted-foreground">No regime-specific conclusion until at least two independent data/policy contexts are available.</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
             ))}
           </div>
