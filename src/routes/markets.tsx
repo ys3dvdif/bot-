@@ -10,7 +10,7 @@ import { getTheTrueTradeMarkets, getTheTrueTradeOrderBook, getPreferredMarketQuo
 import { analyzeTheTrueTradeOrderBook } from "@/lib/trading/orderbook-intelligence";
 import { analyzeOrderBookPressureStability } from "@/lib/trading/orderbook-stability";
 import { summarizeTheTrueTradeMarketBreadth } from "@/lib/trading/orderbook-market-breadth";
-import { appendTheTrueTradeBreadthObservation, createTheTrueTradeBreadthObservation, parseTheTrueTradeBreadthHistory, serializeTheTrueTradeBreadthHistory, THE_TRUETRADE_BREADTH_HISTORY_KEY, type TheTrueTradeBreadthObservation } from "@/lib/trading/orderbook-market-breadth-history";
+import { appendTheTrueTradeBreadthObservation, compareTheTrueTradeBreadthObservations, createTheTrueTradeBreadthObservation, parseTheTrueTradeBreadthHistory, serializeTheTrueTradeBreadthHistory, THE_TRUETRADE_BREADTH_HISTORY_KEY, type TheTrueTradeBreadthObservation } from "@/lib/trading/orderbook-market-breadth-history";
 import { ORDER_BOOK_HISTORY_KEY, appendOrderBookObservation, createOrderBookObservation, evaluateOrderBookForwardOutcomes, evaluateOrderBookNonOverlappingForwardOutcomes, evaluateOrderBookTemporalHoldoutForwardOutcomes, getOrderBookEvidenceLevel, parseOrderBookHistory, serializeOrderBookHistory, summarizeOrderBookRequestHealth, summarizeOrderBookSamplingCoverage, summarizeOrderBookSnapshotQuality, type OrderBookObservation, type OrderBookQualityEvent, type OrderBookRequestEvent } from "@/lib/trading/orderbook-research";
 
 export const Route = createFileRoute("/markets")({
@@ -91,6 +91,9 @@ function MarketsPage() {
   const markets = marketsQuery.data?.ok ? marketsQuery.data.markets : [];
   const marketBreadth = researchQuery.data?.observations
     ? summarizeTheTrueTradeMarketBreadth(researchQuery.data.observations)
+    : null;
+  const breadthComparison = breadthHistory.length >= 2
+    ? compareTheTrueTradeBreadthObservations(breadthHistory[breadthHistory.length - 1]!, breadthHistory[breadthHistory.length - 2]!)
     : null;
   const latestBook = bookQuery.data?.ok ? bookQuery.data.book : null;
   const selectedHistory = selected ? orderBookHistory.filter((item) => item.tickerId === selected) : [];
@@ -324,6 +327,11 @@ function MarketsPage() {
                       <h4 className="text-xs font-semibold">Cross-market breadth history · this browser</h4>
                       <span className="text-xs text-muted-foreground">{breadthHistory.length} saved scans · latest 6 shown</span>
                     </div>
+                    {breadthComparison && (
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        Change since previous scan ({Math.max(1, Math.round(breadthComparison.elapsedMs / 60_000))} min): fresh markets {breadthComparison.freshMarketsDelta > 0 ? "+" : ""}{breadthComparison.freshMarketsDelta} · buy share {breadthComparison.buyPressureDeltaPct == null ? "—" : (breadthComparison.buyPressureDeltaPct > 0 ? "+" : "") + breadthComparison.buyPressureDeltaPct.toFixed(1) + " pp"} · sell share {breadthComparison.sellPressureDeltaPct == null ? "—" : (breadthComparison.sellPressureDeltaPct > 0 ? "+" : "") + breadthComparison.sellPressureDeltaPct.toFixed(1) + " pp"} · median spread {breadthComparison.medianSpreadDeltaBps == null ? "—" : (breadthComparison.medianSpreadDeltaBps > 0 ? "+" : "") + breadthComparison.medianSpreadDeltaBps.toFixed(2) + " bps"}
+                      </p>
+                    )}
                     {breadthHistory.length > 0 ? (
                       <div className="mt-2 overflow-x-auto">
                         <table className="w-full min-w-[620px] text-xs">
