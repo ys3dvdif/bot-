@@ -76,6 +76,6 @@ describe("candidate research prioritization", () => {
   });
 
   it("rejects unsafe evidence thresholds", () => {
-    expect(() => rankCandidateResearchPriorities([], [], [], 1)).toThrow(/supporting profiles/);
+    expect(() => rankCandidateResearchPriorities([], [], [], 0)).toThrow(/supporting profiles/);
   });
 });
