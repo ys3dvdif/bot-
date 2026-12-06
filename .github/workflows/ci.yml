@@ -1,4 +1,4 @@
-name: CI
+name: CI # Verify development and main branches
 
 on:
   push:
