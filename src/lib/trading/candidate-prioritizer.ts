@@ -118,9 +118,8 @@ export function rankCandidateResearchPriorities(
         byRegime.set(regime, bucket);
       }
       for (const [regime, folds] of byRegime) {
-        const regimeObservationKey = JSON.stringify([profile.id, context, regime]);
         const existing = item.regimes.get(regime) ?? [];
-        if (existing.some((entry) => JSON.stringify([entry.profileId, entry.context]) === regimeObservationKey)) continue;
+        if (existing.some((entry) => entry.profileId === profile.id && entry.context === context)) continue;
         const improvement = folds.map((fold) => fold.candidateReturnPct - fold.baselineReturnPct);
         const expectancy = folds.map((fold) => fold.candidateExpectancy - fold.baselineExpectancy);
         existing.push({
