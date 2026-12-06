@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { analyzeTradeOutcomes } from "./trade-diagnostics";
+import type { Candle, Trade } from "./types";
+
+function risingCandles(count = 100): Candle[] {
+  return Array.from({ length: count }, (_, i) => ({
+    t: i * 3_600_000, o: 100 + i, h: 101.2 + i, l: 99.8 + i, c: 101 + i, v: 1000,
+  }));
+}
+function trade(id: string, openedAt: number, pnl: number, reason = "Stop-loss"): Trade {
+  return { id, symbol: "BTC/USDT", side: pnl > 0 ? "long" : "short", qty: 1, entry: 100, exit: pnl > 0 ? 102 : 98, pnl, fees: 0, openedAt, closedAt: openedAt + 3_600_000, reason };
+}
+
+describe("trade outcome diagnostics", () => {
+  it("groups closed trades by causal entry regime, side and exit reason", () => {
+    const candles = risingCandles();
+    const trades = [
+      trade("a", 70 * 3_600_000, 2, "Take-profit"),
+      trade("b", 72 * 3_600_000, -1, "Stop-loss"),
+      trade("c", 74 * 3_600_000, 3, "Take-profit"),
+    ];
+    const result = analyzeTradeOutcomes(trades, candles);
+    expect(result.totalTrades).toBe(3);
+    expect(result.classifiedTrades).toBe(3);
+    expect(result.unclassifiedTrades).toBe(0);
+    expect(result.byRegime).toEqual([expect.objectContaining({ key: "trend_up", trades: 3, wins: 2, losses: 1, netPnl: 4, expectancy: 4 / 3 })]);
+    expect(result.bySide).toHaveLength(2);
+    expect(result.byExitReason.map((item) => item.key)).toEqual(["Stop-loss", "Take-profit"]);
+  });
+
+  it("never uses candles after a trade's entry timestamp", () => {
+    const candles = risingCandles(100);
+    const tradeAt = 70 * 3_600_000;
+    const before = analyzeTradeOutcomes([trade("a", tradeAt, 1)], candles);
+    const futureOnly = [...candles, ...Array.from({ length: 20 }, (_, i) => ({
+      t: (100 + i) * 3_600_000, o: 200, h: 230, l: 170, c: 200 + (i % 2 ? 1 : -1), v: 1000,
+    }))];
+    const after = analyzeTradeOutcomes([trade("a", tradeAt, 1)], futureOnly);
+    expect(after.byRegime).toEqual(before.byRegime);
+  });
+
+  it("marks early trades unclassified rather than guessing a regime", () => {
+    const result = analyzeTradeOutcomes([trade("early", 5 * 3_600_000, -1)], risingCandles());
+    expect(result.classifiedTrades).toBe(0);
+    expect(result.unclassifiedTrades).toBe(1);
+    expect(result.byRegime[0]!.key).toBe("unclassified");
+  });
+
+  it("rejects malformed trade and candle inputs", () => {
+    expect(() => analyzeTradeOutcomes([{ ...trade("bad", 10, 1), pnl: Number.NaN }], risingCandles())).toThrow("invalid outcomes");
+    const broken = risingCandles();
+    broken[10] = { ...broken[10]!, c: -1 };
+    expect(() => analyzeTradeOutcomes([trade("a", 70 * 3_600_000, 1)], broken)).toThrow("strictly chronological");
+  });
+});
