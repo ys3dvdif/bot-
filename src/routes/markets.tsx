@@ -9,7 +9,7 @@ import { Panel, RiskNotice } from "@/components/app/Panel";
 import { getTheTrueTradeMarkets, getTheTrueTradeOrderBook, getPreferredMarketQuote } from "@/lib/trading.functions";
 import { analyzeTheTrueTradeOrderBook } from "@/lib/trading/orderbook-intelligence";
 import { analyzeOrderBookPressureStability } from "@/lib/trading/orderbook-stability";
-import { ORDER_BOOK_HISTORY_KEY, appendOrderBookObservation, createOrderBookObservation, evaluateOrderBookForwardOutcomes, evaluateOrderBookNonOverlappingForwardOutcomes, getOrderBookEvidenceLevel, parseOrderBookHistory, serializeOrderBookHistory, summarizeOrderBookSamplingCoverage, summarizeOrderBookSnapshotQuality, type OrderBookObservation, type OrderBookQualityEvent } from "@/lib/trading/orderbook-research";
+import { ORDER_BOOK_HISTORY_KEY, appendOrderBookObservation, createOrderBookObservation, evaluateOrderBookForwardOutcomes, evaluateOrderBookNonOverlappingForwardOutcomes, evaluateOrderBookTemporalHoldoutForwardOutcomes, getOrderBookEvidenceLevel, parseOrderBookHistory, serializeOrderBookHistory, summarizeOrderBookSamplingCoverage, summarizeOrderBookSnapshotQuality, type OrderBookObservation, type OrderBookQualityEvent } from "@/lib/trading/orderbook-research";
 
 export const Route = createFileRoute("/markets")({
   head: () => ({
@@ -60,6 +60,7 @@ function MarketsPage() {
   const selectedHistory = selected ? orderBookHistory.filter((item) => item.tickerId === selected) : [];
   const forwardMetrics = selected ? evaluateOrderBookForwardOutcomes(orderBookHistory, selected) : [];
   const nonOverlappingMetrics = selected ? evaluateOrderBookNonOverlappingForwardOutcomes(orderBookHistory, selected) : [];
+  const temporalHoldout = selected ? evaluateOrderBookTemporalHoldoutForwardOutcomes(orderBookHistory, selected) : null;
   const pressureStability = selected ? analyzeOrderBookPressureStability(orderBookHistory, selected) : null;
   const samplingCoverage = selected ? summarizeOrderBookSamplingCoverage(orderBookHistory, selected) : null;
   const samplingQuality = selected ? summarizeOrderBookSnapshotQuality(qualityEvents, selected) : null;
@@ -285,6 +286,31 @@ function MarketsPage() {
                         <span className="text-muted-foreground">{metric.directionalHitRatePct == null ? "—" : metric.directionalHitRatePct.toFixed(1) + "% directional hit rate"}</span>
                       </div>
                     ))}
+                  </div>
+
+                  <div className="mt-4 border-t border-border pt-3">
+                    <h4 className="text-xs font-semibold">Chronological holdout · latest 30% of saved observations</h4>
+                    {temporalHoldout && temporalHoldout.holdoutSnapshots >= 2 ? (
+                      <>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Earlier history: {temporalHoldout.trainingSnapshots} snapshots · Holdout: {temporalHoldout.holdoutSnapshots} snapshots · Starts {new Date(temporalHoldout.holdoutStartTimestamp!).toLocaleString()}
+                        </p>
+                        <div className="mt-2 space-y-2">
+                          {temporalHoldout.metrics.map((metric) => (
+                            <div key={metric.horizon + "-" + metric.pressure} className="grid grid-cols-2 gap-2 border-b border-border/60 pb-2 text-xs last:border-0 sm:grid-cols-5">
+                              <span className="font-medium">{metric.pressure.replaceAll("_", " ")}</span>
+                              <span className="text-muted-foreground">+{metric.horizon} snapshots</span>
+                              <span className="text-muted-foreground">{metric.samples} holdout outcomes</span>
+                              <span className="text-muted-foreground">{metric.averageForwardReturnPct == null ? "—" : metric.averageForwardReturnPct.toFixed(3) + "% avg return"}</span>
+                              <span className="text-muted-foreground">{metric.directionalHitRatePct == null ? "—" : metric.directionalHitRatePct.toFixed(1) + "% directional hit rate"}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    ) : (
+                      <p className="mt-2 text-xs text-muted-foreground">At least three unique saved snapshots are needed to form a chronological training/holdout split and evaluate a later outcome.</p>
+                    )}
+                    <p className="mt-2 text-xs text-muted-foreground">The oldest 70% defines the earlier period; metrics use only starting observations in the latest 30%, and forward windows cannot cross the split boundary. This is a small-sample, descriptive temporal check—not statistical proof, a strategy backtest, or a trading signal.</p>
                   </div>
                   <div className="mt-4 border-t border-border pt-3">
                     <h4 className="text-xs font-semibold">Non-overlapping sensitivity check</h4>

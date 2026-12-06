@@ -194,3 +194,8 @@ When browser-local order-book history is loaded or saved, observations are sorte
 ### TheTrueTrade snapshot-quality session diagnostics
 
 The Markets page now counts each unique contract/timestamp snapshot received during the current page session as usable, stale, invalid, or insufficient-depth. Duplicate React/query updates for the same contract timestamp are counted once. These diagnostics are session-only and reset when the page session ends; they do not include failed network requests, estimate exchange uptime, or alter research observations, strategy decisions, paper trading, or risk controls.
+
+
+### Chronological TheTrueTrade order-book holdout
+
+The local order-book research view now separates the earliest 70% of unique selected-contract observations from the latest 30% in timestamp order. Forward-return metrics are calculated only from starting observations inside the later holdout, and future windows are restricted to that holdout slice so no outcome crosses the temporal boundary. The split deduplicates contract timestamps and excludes other contracts. This is a descriptive temporal sanity check on saved order-book snapshots; small sample sizes, overlapping horizons, market dependence, and browser-local collection remain important limitations. It is not a candle-based strategy backtest, statistical significance test, predictive-edge claim, or trade signal.

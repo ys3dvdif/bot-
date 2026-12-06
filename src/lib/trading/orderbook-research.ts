@@ -246,6 +246,60 @@ export function evaluateOrderBookForwardOutcomes(
 }
 
 
+export type OrderBookTemporalHoldout = {
+  tickerId: string;
+  holdoutRatio: number;
+  trainingSnapshots: number;
+  holdoutSnapshots: number;
+  holdoutStartTimestamp: number | null;
+  metrics: OrderBookForwardMetric[];
+};
+
+/**
+ * Evaluates forward outcomes only in the chronologically latest holdout slice.
+ * The split is made before outcome calculation, so no outcome can cross from
+ * the training period into the holdout period. This is descriptive validation,
+ * not a strategy backtest or a guarantee of independence/profitability.
+ */
+export function evaluateOrderBookTemporalHoldoutForwardOutcomes(
+  history: readonly OrderBookObservation[],
+  tickerId: string,
+  holdoutRatio = 0.3,
+  maxGapPerStepMs = 30_000,
+): OrderBookTemporalHoldout {
+  if (!Array.isArray(history) || !history.every(validObservation) ||
+      !/^[A-Z0-9]+-PERP$/.test(tickerId) ||
+      !Number.isFinite(holdoutRatio) || holdoutRatio <= 0 || holdoutRatio >= 1 ||
+      !Number.isFinite(maxGapPerStepMs) || maxGapPerStepMs <= 0) {
+    throw new TypeError("Invalid order-book temporal holdout input");
+  }
+  const observations = history
+    .filter((item) => item.tickerId === tickerId)
+    .slice()
+    .sort((a, b) => a.timestamp - b.timestamp)
+    .filter((item, index, items) => index === 0 || item.timestamp !== items[index - 1]!.timestamp);
+  if (observations.length < 2) {
+    return {
+      tickerId, holdoutRatio, trainingSnapshots: 0,
+      holdoutSnapshots: observations.length, holdoutStartTimestamp: null, metrics: [],
+    };
+  }
+  const splitIndex = Math.min(
+    observations.length - 1,
+    Math.max(1, Math.floor(observations.length * (1 - holdoutRatio))),
+  );
+  const holdout = observations.slice(splitIndex);
+  return {
+    tickerId,
+    holdoutRatio,
+    trainingSnapshots: splitIndex,
+    holdoutSnapshots: holdout.length,
+    holdoutStartTimestamp: holdout[0]!.timestamp,
+    metrics: evaluateOrderBookForwardOutcomes(holdout, tickerId, maxGapPerStepMs),
+  };
+}
+
+
 /**
  * Sensitivity check using greedily selected, non-overlapping forward windows
  * within each pressure/horizon group. This reduces repeated reuse of the same
