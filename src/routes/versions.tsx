@@ -336,7 +336,23 @@ function Page() {
   );
 }
 
-function DiagnosticInsights({ insights }: { insights: DiagnosticInsight[] }) {\n  return (\n    <div className="rounded-lg border border-border p-3">\n      <p className="mb-2 text-sm font-semibold">Evidence-based review prompts</p>\n      {insights.length ? <div className="space-y-2">{insights.map((item) => (\n        <div key={item.key} className="rounded-md bg-muted/30 p-2 text-xs">\n          <p className="font-semibold">{item.kind === "caution" ? "Caution — review weak segment" : "Potential strength — verify out of sample"}</p>\n          <p className="mt-1 text-muted-foreground">{item.message}</p>\n          <p className="mt-1 text-muted-foreground">{item.sampleSize} trades · expectancy {item.expectancy.toFixed(3)} · net P&L {item.netPnl.toFixed(2)}</p>\n        </div>\n      ))}</div> : <p className="text-xs text-muted-foreground">No regime/direction segment has at least 8 trades with a consistently positive or negative net result. More observations are needed.</p>}\n      <p className="mt-2 text-xs text-muted-foreground">Eight trades is only a screening floor, not statistical significance. These prompts never alter settings; test any idea with fresh walk-forward folds.</p>\n    </div>\n  );\n}\n\nfunction DiagnosticTable({ title, rows }: { title: string; rows: TradeGroupStats[] }) {
+function DiagnosticInsights({ insights }: { insights: DiagnosticInsight[] }) {
+  return (
+    <div className="rounded-lg border border-border p-3">
+      <p className="mb-2 text-sm font-semibold">Evidence-based review prompts</p>
+      {insights.length ? <div className="space-y-2">{insights.map((item) => (
+        <div key={item.key} className="rounded-md bg-muted/30 p-2 text-xs">
+          <p className="font-semibold">{item.kind === "caution" ? "Caution — review weak segment" : "Potential strength — verify out of sample"}</p>
+          <p className="mt-1 text-muted-foreground">{item.message}</p>
+          <p className="mt-1 text-muted-foreground">{item.sampleSize} trades · expectancy {item.expectancy.toFixed(3)} · net P&L {item.netPnl.toFixed(2)}</p>
+        </div>
+      ))}</div> : <p className="text-xs text-muted-foreground">No regime/direction segment has at least 8 trades with a consistently positive or negative net result. More observations are needed.</p>}
+      <p className="mt-2 text-xs text-muted-foreground">Eight trades is only a screening floor, not statistical significance. These prompts never alter settings; test any idea with fresh walk-forward folds.</p>
+    </div>
+  );
+}
+
+function DiagnosticTable({ title, rows }: { title: string; rows: TradeGroupStats[] }) {
   return (
     <div className="rounded-lg border border-border p-3">
       <p className="mb-2 text-sm font-semibold">{title}</p>
