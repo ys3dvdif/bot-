@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { generateCandles, nextCandle, rng, SYMBOLS } from "./market";
+import { getPaperBotStartBlockReason } from "./paper-data-guard";
 import { checkOrder, defaultStops, PAPER_TAKER_FEE_RATE } from "./risk";
 import { calculatePositionSize } from "./sizing";
 import { rollDailyRiskBaseline } from "./daily-risk";
@@ -351,6 +352,10 @@ export function TradingProvider({ children }: { children: ReactNode }) {
     (running: boolean, symbol?: string) =>
       setState((s) => {
         if (running && s.risk.killSwitch) return alert(s, "warn", "Reset the kill switch before starting the bot.");
+        if (running) {
+          const blocked = getPaperBotStartBlockReason("synthetic");
+          if (blocked) return alert(log(s, "risk", blocked), "warn", blocked);
+        }
         return log({ ...s, botRunning: running, botSymbol: symbol ?? s.botSymbol }, "system", `Bot ${running ? "started" : "stopped"} on ${symbol ?? s.botSymbol}`);
       }),
     [],
