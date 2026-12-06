@@ -38,7 +38,7 @@ export function isTheTrueTradeBreadthObservation(
       if (metric !== null) return false;
     } else if (!isNullableFinite(metric) || metric === null ||
       metric < 0 || metric > 100 ||
-      Math.abs(metric - (count / (item.freshMarkets as number)) * 100) > 1e-8) {
+      Math.abs(metric - ((count as number) / (item.freshMarkets as number)) * 100) > 1e-8) {
       return false;
     }
   }
