@@ -14,6 +14,7 @@ import { Panel, RiskNotice, Stat } from "@/components/app/Panel";
 import { CandleChart } from "@/components/app/CandleChart";
 import { pct, pnlClass, px, time, usd } from "@/components/app/format";
 import { SYMBOLS } from "@/lib/trading/market";
+import { getPaperBotStartBlockReason } from "@/lib/trading/paper-data-guard";
 import { defaultStops, lastPrice, unrealized, useTrading } from "@/lib/trading/store";
 import type { Side } from "@/lib/trading/types";
 
@@ -275,7 +276,12 @@ function BotCard() {
         </select>
         <div className="text-xs text-muted-foreground">Last signal: {last ? last.message : "none yet"}</div>
         <div className="text-xs text-muted-foreground">Confirmation {state.risk.requireConfirmation ? "required" : "OFF"} · evaluates each closed candle</div>
-        <Button className="w-full" variant={state.botRunning ? "outline" : "default"} onClick={() => setBot(!state.botRunning, sym)}>{state.botRunning ? "Stop bot" : "Start bot (paper)"}</Button>
+        {!state.botRunning && getPaperBotStartBlockReason("synthetic") && (
+          <div role="status" className="rounded-md border border-amber-500/30 bg-amber-500/5 p-2 text-xs text-muted-foreground">
+            {getPaperBotStartBlockReason("synthetic")}
+          </div>
+        )}
+        <Button className="w-full" variant={state.botRunning ? "outline" : "default"} disabled={!state.botRunning && Boolean(getPaperBotStartBlockReason("synthetic"))} onClick={() => setBot(!state.botRunning, sym)}>{state.botRunning ? "Stop bot" : "Start bot (paper)"}</Button>
         <Link to="/strategy" className="block text-center text-xs text-primary hover:underline">Strategy settings →</Link>
       </div>
     </Panel>
