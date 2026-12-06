@@ -102,7 +102,7 @@ export function findRepeatedlyRejectedCandidates(
     throw new RangeError("Minimum rejected contexts must be an integer from 2 to 10");
   }
   const profileById = new Map(profiles.map((profile) => [profile.id, profile]));
-  const evidence = new Map<string, { rejected: Set<string>; passed: boolean; latestAt: number; latestReason: string }>();
+  const evidence = new Map<string, { candidateId: string; rejected: Set<string>; passed: boolean; latestAt: number; latestReason: string }>();
   for (const run of runs) {
     const datasetKey = [run.dataLabel, run.candleCount, run.firstCandleAt, run.lastCandleAt].join("|");
     const policyKey = JSON.stringify(Object.keys(run.policy).sort().map((key) => [key, run.policy[key as keyof typeof run.policy]]));
@@ -111,7 +111,7 @@ export function findRepeatedlyRejectedCandidates(
       const profile = profileById.get(outcome.candidateId);
       if (!profile) continue;
       const signature = strategySignature(profile.params);
-      const item = evidence.get(signature) ?? { rejected: new Set<string>(), passed: false, latestAt: -Infinity, latestReason: "" };
+      const item = evidence.get(signature) ?? { candidateId: outcome.candidateId, rejected: new Set<string>(), passed: false, latestAt: -Infinity, latestReason: "" };
       if (outcome.promoted) item.passed = true;
       else item.rejected.add(contextKey);
       if (run.createdAt >= item.latestAt) {
@@ -124,7 +124,7 @@ export function findRepeatedlyRejectedCandidates(
   return [...evidence.entries()]
     .filter(([, item]) => !item.passed && item.rejected.size >= minimumRejectedContexts)
     .map(([signature, item]) => ({
-      candidateId: profiles.find((profile) => strategySignature(profile.params) === signature)?.id ?? "unknown",
+      candidateId: item.candidateId,
       signature,
       rejectedContexts: item.rejected.size,
       latestReason: item.latestReason,
