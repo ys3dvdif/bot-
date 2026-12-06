@@ -13,6 +13,7 @@ import { analyzeIchimoku } from "./trading/ichimoku";
 import { evaluateConfluence } from "./trading/confluence";
 import { assessCandleFreshness } from "./trading/freshness";
 import { fetchTheTrueTradeContracts, fetchTheTrueTradeOrderBook } from "./trading/thetruetrade";
+import { researchTheTrueTradeMarkets } from "./trading/orderbook-market-scan";
 import { fetchBinanceUsdMFuturesCandles } from "./trading/binance-futures";
 import { fetchPreferredQuote } from "./trading/quote-source";
 
@@ -295,3 +296,18 @@ export const getPreferredMarketQuote = createServerFn({ method: "GET" })
       };
     }
   });
+
+
+/** Bounded multi-contract TheTrueTrade order-book research. Read-only; never emits trade instructions. */
+export const researchTheTrueTradeMarketsFn = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({
+    tickerIds: z.array(z.string().regex(/^[A-Z0-9]+-PERP$/)).min(1).max(8)
+      .refine((tickers) => new Set(tickers).size === tickers.length, "Contract identifiers must be unique"),
+  }).parse(d))
+  .handler(async ({ data }) => ({
+    ok: true as const,
+    source: "TheTrueTrade" as const,
+    fetchedAt: Date.now(),
+    observations: await researchTheTrueTradeMarkets(data.tickerIds),
+    interpretation: "Descriptive order-book observations only; not predictions, trade signals, or execution instructions.",
+  }));
