@@ -59,6 +59,7 @@ function MarketsPage() {
           tickerId: selected,
           timestamp: requestedAt,
           outcome: result.ok ? "success" : "failure",
+          latencyMs: Math.max(0, Date.now() - requestedAt),
         }].slice(-5_000));
         return result;
       } catch (error) {
@@ -66,6 +67,7 @@ function MarketsPage() {
           tickerId: selected,
           timestamp: requestedAt,
           outcome: "failure",
+          latencyMs: Math.max(0, Date.now() - requestedAt),
         }].slice(-5_000));
         throw error;
       }
@@ -360,6 +362,10 @@ function MarketsPage() {
                       <div><p className="text-xs text-muted-foreground">Successful</p><p className="num text-sm font-semibold">{requestHealth.succeeded}</p></div>
                       <div><p className="text-xs text-muted-foreground">Failed</p><p className="num text-sm font-semibold">{requestHealth.failed}</p></div>
                       <div><p className="text-xs text-muted-foreground">Failure rate</p><p className="num text-sm font-semibold">{requestHealth.failureRatePct == null ? "—" : requestHealth.failureRatePct.toFixed(1) + "%"}</p></div>
+                      <div><p className="text-xs text-muted-foreground">Median latency</p><p className="num text-sm font-semibold">{requestHealth.medianLatencyMs == null ? "—" : requestHealth.medianLatencyMs.toFixed(0) + " ms"}</p></div>
+                      <div><p className="text-xs text-muted-foreground">P95 latency</p><p className="num text-sm font-semibold">{requestHealth.p95LatencyMs == null ? "—" : requestHealth.p95LatencyMs.toFixed(0) + " ms"}</p></div>
+                      <div><p className="text-xs text-muted-foreground">Maximum latency</p><p className="num text-sm font-semibold">{requestHealth.maxLatencyMs == null ? "—" : requestHealth.maxLatencyMs.toFixed(0) + " ms"}</p></div>
+                      <div><p className="text-xs text-muted-foreground">Slow requests (≥2s)</p><p className="num text-sm font-semibold">{requestHealth.slowRequests}</p></div>
                     </div>
                     <p className="mt-2 text-xs text-muted-foreground">Last request: {requestHealth.lastRequestTimestamp == null ? "—" : new Date(requestHealth.lastRequestTimestamp).toLocaleTimeString()} · {requestHealth.lastOutcome ?? "no requests recorded"}. Counts client fetch attempts, including query retries, while this page remains open; they reset with the page session and do not measure exchange-wide uptime.</p>
                   </div>

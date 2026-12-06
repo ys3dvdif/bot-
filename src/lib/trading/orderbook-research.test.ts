@@ -106,10 +106,10 @@ describe("TheTrueTrade order-book research memory", () => {
 
   it("reports successful and failed order-book fetch attempts per contract", () => {
     const events = [
-      { tickerId: "BTCUSDT-PERP", timestamp: 1_000, outcome: "success" as const },
-      { tickerId: "BTCUSDT-PERP", timestamp: 2_000, outcome: "failure" as const },
-      { tickerId: "ETHUSDT-PERP", timestamp: 3_000, outcome: "failure" as const },
-      { tickerId: "BTCUSDT-PERP", timestamp: 4_000, outcome: "success" as const },
+      { tickerId: "BTCUSDT-PERP", timestamp: 1_000, outcome: "success" as const, latencyMs: 100 },
+      { tickerId: "BTCUSDT-PERP", timestamp: 2_000, outcome: "failure" as const, latencyMs: 2_500 },
+      { tickerId: "ETHUSDT-PERP", timestamp: 3_000, outcome: "failure" as const, latencyMs: 9_999 },
+      { tickerId: "BTCUSDT-PERP", timestamp: 4_000, outcome: "success" as const, latencyMs: 300 },
     ];
     expect(summarizeOrderBookRequestHealth(events, "BTCUSDT-PERP")).toEqual({
       tickerId: "BTCUSDT-PERP",
@@ -117,15 +117,20 @@ describe("TheTrueTrade order-book research memory", () => {
       succeeded: 2,
       failed: 1,
       failureRatePct: 1 / 3 * 100,
+      medianLatencyMs: 300,
+      p95LatencyMs: 2_500,
+      maxLatencyMs: 2_500,
+      slowRequests: 1,
       lastRequestTimestamp: 4_000,
       lastOutcome: "success",
     });
     expect(summarizeOrderBookRequestHealth([], "BTCUSDT-PERP")).toMatchObject({
-      requests: 0, succeeded: 0, failed: 0, failureRatePct: null, lastOutcome: null,
+      requests: 0, succeeded: 0, failed: 0, failureRatePct: null,
+      medianLatencyMs: null, p95LatencyMs: null, maxLatencyMs: null, slowRequests: 0, lastOutcome: null,
     });
     expect(() => summarizeOrderBookRequestHealth(events, "bad")).toThrow();
     expect(() => summarizeOrderBookRequestHealth([
-      { tickerId: "BTCUSDT-PERP", timestamp: -1, outcome: "success" as const },
+      { tickerId: "BTCUSDT-PERP", timestamp: -1, outcome: "success" as const, latencyMs: 10 },
     ], "BTCUSDT-PERP")).toThrow();
   });
 

@@ -49,6 +49,7 @@ export type OrderBookRequestEvent = {
   tickerId: string;
   timestamp: number;
   outcome: "success" | "failure";
+  latencyMs: number;
 };
 
 export type OrderBookRequestHealth = {
@@ -57,6 +58,10 @@ export type OrderBookRequestHealth = {
   succeeded: number;
   failed: number;
   failureRatePct: number | null;
+  medianLatencyMs: number | null;
+  p95LatencyMs: number | null;
+  maxLatencyMs: number | null;
+  slowRequests: number;
   lastRequestTimestamp: number | null;
   lastOutcome: OrderBookRequestEvent["outcome"] | null;
 };
@@ -73,13 +78,18 @@ export function summarizeOrderBookRequestHealth(
     if (!event || typeof event !== "object" ||
         typeof event.tickerId !== "string" ||
         !Number.isSafeInteger(event.timestamp) || event.timestamp < 0 ||
-        (event.outcome !== "success" && event.outcome !== "failure")) {
+        (event.outcome !== "success" && event.outcome !== "failure") ||
+        !Number.isFinite(event.latencyMs) || event.latencyMs < 0) {
       throw new TypeError("Invalid order-book request event");
     }
     return event.tickerId === tickerId;
   }).slice().sort((a, b) => a.timestamp - b.timestamp);
   const succeeded = selected.filter((event) => event.outcome === "success").length;
   const failed = selected.length - succeeded;
+  const latencies = selected.map((event) => event.latencyMs).sort((a, b) => a - b);
+  const percentile = (ratio: number) => latencies.length
+    ? latencies[Math.max(0, Math.ceil(latencies.length * ratio) - 1)]!
+    : null;
   const last = selected[selected.length - 1] ?? null;
   return {
     tickerId,
@@ -87,6 +97,12 @@ export function summarizeOrderBookRequestHealth(
     succeeded,
     failed,
     failureRatePct: selected.length ? failed / selected.length * 100 : null,
+    medianLatencyMs: latencies.length ? latencies.length % 2
+      ? latencies[(latencies.length - 1) / 2]!
+      : (latencies[latencies.length / 2 - 1]! + latencies[latencies.length / 2]!) / 2 : null,
+    p95LatencyMs: percentile(0.95),
+    maxLatencyMs: latencies.length ? latencies[latencies.length - 1]! : null,
+    slowRequests: latencies.filter((latency) => latency >= 2_000).length,
     lastRequestTimestamp: last?.timestamp ?? null,
     lastOutcome: last?.outcome ?? null,
   };
