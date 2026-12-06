@@ -9,7 +9,7 @@ import { Panel, RiskNotice } from "@/components/app/Panel";
 import { getTheTrueTradeMarkets, getTheTrueTradeOrderBook, getPreferredMarketQuote } from "@/lib/trading.functions";
 import { analyzeTheTrueTradeOrderBook } from "@/lib/trading/orderbook-intelligence";
 import { analyzeOrderBookPressureStability } from "@/lib/trading/orderbook-stability";
-import { ORDER_BOOK_HISTORY_KEY, appendOrderBookObservation, createOrderBookObservation, evaluateOrderBookForwardOutcomes, getOrderBookEvidenceLevel, parseOrderBookHistory, serializeOrderBookHistory, summarizeOrderBookSamplingCoverage, type OrderBookObservation } from "@/lib/trading/orderbook-research";
+import { ORDER_BOOK_HISTORY_KEY, appendOrderBookObservation, createOrderBookObservation, evaluateOrderBookForwardOutcomes, evaluateOrderBookNonOverlappingForwardOutcomes, getOrderBookEvidenceLevel, parseOrderBookHistory, serializeOrderBookHistory, summarizeOrderBookSamplingCoverage, type OrderBookObservation } from "@/lib/trading/orderbook-research";
 
 export const Route = createFileRoute("/markets")({
   head: () => ({
@@ -58,6 +58,7 @@ function MarketsPage() {
   const latestBook = bookQuery.data?.ok ? bookQuery.data.book : null;
   const selectedHistory = selected ? orderBookHistory.filter((item) => item.tickerId === selected) : [];
   const forwardMetrics = selected ? evaluateOrderBookForwardOutcomes(orderBookHistory, selected) : [];
+  const nonOverlappingMetrics = selected ? evaluateOrderBookNonOverlappingForwardOutcomes(orderBookHistory, selected) : [];
   const pressureStability = selected ? analyzeOrderBookPressureStability(orderBookHistory, selected) : null;
   const samplingCoverage = selected ? summarizeOrderBookSamplingCoverage(orderBookHistory, selected) : null;
 
@@ -266,6 +267,21 @@ function MarketsPage() {
                         <span className="text-muted-foreground">{metric.directionalHitRatePct == null ? "—" : metric.directionalHitRatePct.toFixed(1) + "% directional hit rate"}</span>
                       </div>
                     ))}
+                  </div>
+                  <div className="mt-4 border-t border-border pt-3">
+                    <h4 className="text-xs font-semibold">Non-overlapping sensitivity check</h4>
+                    <div className="mt-2 space-y-2">
+                      {nonOverlappingMetrics.map((metric) => (
+                        <div key={metric.horizon + "-" + metric.pressure} className="grid grid-cols-2 gap-2 border-b border-border/60 pb-2 text-xs last:border-0 sm:grid-cols-5">
+                          <span className="font-medium">{metric.pressure.replaceAll("_", " ")}</span>
+                          <span className="text-muted-foreground">+{metric.horizon} snapshots</span>
+                          <span className="text-muted-foreground">{metric.samples} non-overlapping outcomes · {metric.evidenceLevel === "early" ? "early sample" : metric.evidenceLevel === "developing" ? "developing sample" : "larger descriptive sample"}</span>
+                          <span className="text-muted-foreground">{metric.averageForwardReturnPct == null ? "—" : metric.averageForwardReturnPct.toFixed(3) + "% avg return"}</span>
+                          <span className="text-muted-foreground">{metric.directionalHitRatePct == null ? "—" : metric.directionalHitRatePct.toFixed(1) + "% directional hit rate"}</span>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="mt-2 text-xs text-muted-foreground">Greedy non-overlapping windows reduce reuse of future snapshots within each pressure/horizon group. Different pressure groups can still overlap; this is a sensitivity check, not proof of independent samples or predictive edge.</p>
                   </div>
                 ) : (
                   <p className="mt-2 text-xs text-muted-foreground">Collecting snapshots. Forward outcomes appear after enough later observations are available.</p>
