@@ -37,6 +37,16 @@ describe("deterministic strategy candidate generation", () => {
     expect(next.skippedDuplicates).toBeGreaterThan(0);
   });
 
+  it("skips only exact profiles marked as repeatedly rejected by research memory", () => {
+    const registry = createStrategyRegistry(DEFAULT_STRATEGY, 1);
+    const first = generateStrategyCandidates(registry);
+    const rejected = first.candidates[0]!;
+    const next = generateStrategyCandidates(registry, { previouslyRejectedSignatures: [rejected.signature] });
+    expect(next.candidates.some((item) => item.signature === rejected.signature)).toBe(false);
+    expect(next.skippedPreviouslyRejected).toBe(1);
+    expect(next.skippedDuplicates).toBe(0);
+  });
+
   it("respects a smaller requested limit and rejects invalid limits", () => {
     const registry = createStrategyRegistry(DEFAULT_STRATEGY, 1);
     expect(generateStrategyCandidates(registry, { limit: 3 }).candidates).toHaveLength(3);
