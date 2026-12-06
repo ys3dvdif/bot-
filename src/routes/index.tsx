@@ -12,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Panel, RiskNotice, Stat } from "@/components/app/Panel";
 import { CandleChart } from "@/components/app/CandleChart";
+import { TheTrueTradePaperPanel } from "@/components/app/TheTrueTradePaperPanel";
 import { pct, pnlClass, px, time, usd } from "@/components/app/format";
 import { SYMBOLS } from "@/lib/trading/market";
 import { getPaperBotStartBlockReason } from "@/lib/trading/paper-data-guard";
