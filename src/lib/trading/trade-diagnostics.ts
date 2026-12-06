@@ -131,7 +131,7 @@ export function buildDiagnosticInsights(
     }
     if (row.trades < minimumTrades) continue;
     const [regime, side, extra] = row.key.split("|");
-    if (!regime || (side !== "long" && side !== "short") || extra !== undefined) continue;
+    if (!regime || regime === "unclassified" || (side !== "long" && side !== "short") || extra !== undefined) continue;
     if (row.expectancy < 0 && row.netPnl < 0) {
       insights.push({
         key: row.key, regime, side, sampleSize: row.trades,
