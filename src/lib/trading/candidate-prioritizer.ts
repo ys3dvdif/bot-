@@ -46,10 +46,10 @@ export function rankCandidateResearchPriorities(
   pending: readonly StrategyProfile[],
   runs: readonly HistoricalEvaluationRun[],
   profiles: readonly StrategyProfile[],
-  minimumSupportingProfiles = 2,
+  minimumSupportingProfiles = 1,
 ): CandidateResearchPriority[] {
-  if (!Number.isInteger(minimumSupportingProfiles) || minimumSupportingProfiles < 2 || minimumSupportingProfiles > 10) {
-    throw new RangeError("Minimum supporting profiles must be an integer from 2 to 10");
+  if (!Number.isInteger(minimumSupportingProfiles) || minimumSupportingProfiles < 1 || minimumSupportingProfiles > 10) {
+    throw new RangeError("Minimum supporting profiles must be an integer from 1 to 10");
   }
   const byId = new Map(profiles.map((profile) => [profile.id, profile]));
   const outcomes = new Map<string, { contexts: Set<string>; profiles: Set<string>; returns: number[]; passes: number; total: number }>();
