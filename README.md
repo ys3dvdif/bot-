@@ -174,3 +174,8 @@ Forward outcomes are retrospective and horizons overlap, so observations are cor
 ### Order-book pressure persistence research
 
 The Markets page also summarizes the continuity of recent TheTrueTrade order-book pressure labels over the latest 100 locally saved observations for the selected contract. It reports pressure-label changes, change rate across connected snapshots, average and longest same-label runs, pressure counts, and snapshot-gap timing. Gaps longer than 30 seconds break a persistence run and are excluded from the change-rate denominator. The summary is descriptive only: it does not infer market direction, train a model, change strategy parameters, or authorize paper/live orders. Collection remains browser-local and depends on keeping the selected contract page open.
+
+
+### TheTrueTrade order-book sampling coverage
+
+The local order-book research view reports the observed collection span, median and maximum snapshot gaps, the number of intervals within the 30-second continuity threshold, and the number of longer gaps. Coverage is calculated from saved, deduplicated observations for the selected contract; it does not estimate missed market events, exchange uptime, or the probability of a future price move. Long gaps remain visible rather than being silently treated as continuous sampling. These diagnostics are read-only research metadata and do not alter strategy, candidate promotion, risk controls, or paper/live execution.
