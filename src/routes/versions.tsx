@@ -6,6 +6,8 @@ import { Panel } from "@/components/app/Panel";
 import { useTrading } from "@/lib/trading/store";
 import { parseHistoricalCandlesCsv } from "@/lib/trading/historical-csv";
 import { evaluateStrategyCandidate, type CandidateEvaluation } from "@/lib/trading/walk-forward";
+import { runBacktest } from "@/lib/trading/backtest";
+import { analyzeTradeOutcomes, type TradeDiagnostics, type TradeGroupStats } from "@/lib/trading/trade-diagnostics";
 import type { Candle } from "@/lib/trading/types";
 import { analyzeHistoricalDataQuality, type HistoricalDataQuality } from "@/lib/trading/data-quality";
 import {
@@ -29,6 +31,8 @@ function Page() {
   const [dataQuality, setDataQuality] = useState<HistoricalDataQuality | null>(null);
   const [evaluating, setEvaluating] = useState(false);
   const [evaluationMessage, setEvaluationMessage] = useState("");
+  const [tradeDiagnostics, setTradeDiagnostics] = useState<TradeDiagnostics | null>(null);
+  const [diagnosticMessage, setDiagnosticMessage] = useState("");
   const [evaluationHistory, setEvaluationHistory] = useState<HistoricalEvaluationRun[]>(() => {
     if (typeof window === "undefined") return [];
     try {
@@ -55,6 +59,8 @@ function Page() {
   async function importHistoricalCsv(file?: File) {
     setDataError("");
     setEvaluationMessage("");
+    setTradeDiagnostics(null);
+    setDiagnosticMessage("");
     if (!file) return;
     try {
       if (file.size > 15 * 1024 * 1024) throw new Error("CSV file must be 15 MB or smaller.");
@@ -68,6 +74,23 @@ function Page() {
       setDataQuality(null);
       setDataLabel("");
       setDataError(error instanceof Error ? error.message : "Could not read historical candle file.");
+    }
+  }
+
+  function analyzeActiveStrategyTrades() {
+    if (!active || !historicalCandles.length || !dataQuality?.usable) return;
+    setTradeDiagnostics(null);
+    setDiagnosticMessage("");
+    try {
+      const result = runBacktest(historicalCandles, active.params, {
+        initialCapital: 10_000, positionPct: 10, leverage: 1, feePct: 0.04,
+        slippagePct: 0.02, maintenanceMarginPct: 0.5, liquidationFeePct: 0.5,
+      });
+      const diagnostics = analyzeTradeOutcomes(result.trades, historicalCandles);
+      setTradeDiagnostics(diagnostics);
+      setDiagnosticMessage("Historical analysis completed for " + result.trades.length + " closed trades. This is retrospective attribution, not a prediction or guarantee.");
+    } catch (error) {
+      setDiagnosticMessage(error instanceof Error ? error.message : "Could not analyze historical trade outcomes.");
     }
   }
 
@@ -185,6 +208,28 @@ function Page() {
           </div>
         </div>
       </Panel>
+      <Panel title="Learning diagnostics — active strategy">
+        <div className="space-y-3">
+          <p className="text-sm">Run the active strategy over the imported historical candles, then inspect where its closed trades performed well or poorly. Every trade is attributed using only candles available at its entry time.</p>
+          <Button onClick={analyzeActiveStrategyTrades} disabled={!active || !historicalCandles.length || !dataQuality?.usable || evaluating}>
+            Analyze active strategy outcomes
+          </Button>
+          {diagnosticMessage && <p role="status" className="text-xs text-muted-foreground">{diagnosticMessage}</p>}
+          {tradeDiagnostics && (
+            <>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Metric label="Closed trades" value={String(tradeDiagnostics.totalTrades)} />
+                <Metric label="Regime classified" value={String(tradeDiagnostics.classifiedTrades)} />
+                <Metric label="Insufficient entry history" value={String(tradeDiagnostics.unclassifiedTrades)} />
+              </div>
+              <DiagnosticTable title="Results by market regime" rows={tradeDiagnostics.byRegime} />
+              <DiagnosticTable title="Results by direction" rows={tradeDiagnostics.bySide} />
+              <DiagnosticTable title="Results by exit reason" rows={tradeDiagnostics.byExitReason} />
+              <p className="text-xs text-muted-foreground">Diagnostics are descriptive, not learned probabilities. Small samples can be misleading; no strategy settings are changed automatically. Imported CSV provenance is not independently verified.</p>
+            </>
+          )}
+        </div>
+      </Panel>
       <Panel title="Saved evaluation history">
         <p className="mb-3 text-xs text-muted-foreground">Up to 30 recent runs are saved in this browser. Only dataset metadata and fold-level metrics are retained; raw candles and individual trades are not stored. File names do not verify data provenance.</p>
         {evaluationHistory.length ? (
@@ -282,6 +327,28 @@ function Page() {
           ))}
         </div>
       </Panel>
+    </div>
+  );
+}
+
+function DiagnosticTable({ title, rows }: { title: string; rows: TradeGroupStats[] }) {
+  return (
+    <div className="rounded-lg border border-border p-3">
+      <p className="mb-2 text-sm font-semibold">{title}</p>
+      {rows.length ? (
+        <div className="space-y-2">
+          {rows.map((row) => (
+            <div key={row.key} className="grid grid-cols-2 gap-2 border-b border-border/60 pb-2 text-xs last:border-0 last:pb-0 sm:grid-cols-6">
+              <span className="font-medium">{row.key.replaceAll("_", " ")}</span>
+              <span className="text-muted-foreground">{row.trades} trades · {row.winRatePct.toFixed(1)}% wins</span>
+              <span className="text-muted-foreground">Net P&L {row.netPnl.toFixed(2)}</span>
+              <span className="text-muted-foreground">Expectancy {row.expectancy.toFixed(3)}</span>
+              <span className="text-muted-foreground">Wins {row.wins} / losses {row.losses}</span>
+              <span className="text-muted-foreground">Avg hold {(row.averageHoldingMs / 3_600_000).toFixed(1)}h</span>
+            </div>
+          ))}
+        </div>
+      ) : <p className="text-xs text-muted-foreground">No closed trades in this category.</p>}
     </div>
   );
 }
