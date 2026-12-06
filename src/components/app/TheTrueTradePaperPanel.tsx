@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Activity, Pause, Play, RefreshCw, ShieldAlert } from "lucide-react";
@@ -25,6 +25,7 @@ export function TheTrueTradePaperPanel() {
   const fetchBook = useServerFn(getTheTrueTradeOrderBook);
   const fetchCloudState = useServerFn(getTheTrueTradeDemoCloudState);
   const controlCloud = useServerFn(controlTheTrueTradeDemoCloud);
+  const [controlError, setControlError] = useState<string | null>(null);
 
   const cloudQuery = useQuery({
     queryKey: ["thetruetrade-cloud-demo"],
@@ -65,9 +66,17 @@ export function TheTrueTradePaperPanel() {
   );
 
   const runControl = async (action: "start" | "stop" | "emergency_stop" | "reset_emergency") => {
-    const result = await controlCloud({ data: { action } });
-    if (result.ok) await cloudQuery.refetch();
-    else await cloudQuery.refetch();
+    setControlError(null);
+    try {
+      const result = await controlCloud({ data: { action } });
+      if (!result.ok) {
+        setControlError(result.error);
+        return;
+      }
+      await cloudQuery.refetch();
+    } catch (error) {
+      setControlError(error instanceof Error ? error.message : "Cloud demo control failed.");
+    }
   };
 
   return (
@@ -95,6 +104,8 @@ export function TheTrueTradePaperPanel() {
             <Button variant="outline" onClick={() => void runControl("reset_emergency")}>Reset emergency stop</Button>
           )}
         </div>
+
+        {controlError && <p className="text-sm text-destructive">{controlError}</p>}
 
         {!cloud && (
           <div className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
