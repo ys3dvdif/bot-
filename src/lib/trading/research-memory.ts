@@ -6,6 +6,7 @@ export type CandidateResearchMemory = {
   passed: number;
   rejected: number;
   distinctDatasets: number;
+  distinctPolicies: number;
   latestAt: number;
   latestReason: string;
   averageReturnImprovementPct: number;
@@ -22,7 +23,7 @@ export function summarizeCandidateResearchMemory(
   if (!Array.isArray(runs)) throw new TypeError("Evaluation runs must be an array");
   const grouped = new Map<string, {
     evaluations: number; passed: number; rejected: number;
-    datasets: Set<string>; latestAt: number; latestReason: string;
+    datasets: Set<string>; policies: Set<string>; latestAt: number; latestReason: string;
     returnTotal: number; worstDrawdownPct: number;
   }>();
 
@@ -31,6 +32,7 @@ export function summarizeCandidateResearchMemory(
         typeof run.dataLabel !== "string" || !Number.isInteger(run.candleCount) ||
         !Array.isArray(run.outcomes)) throw new TypeError("Invalid archived evaluation run");
     const datasetKey = [run.dataLabel, run.candleCount, run.firstCandleAt, run.lastCandleAt].join("|");
+    const policyKey = JSON.stringify(Object.keys(run.policy).sort().map((key) => [key, run.policy[key as keyof typeof run.policy]]));
     for (const outcome of run.outcomes) {
       if (!outcome || typeof outcome.candidateId !== "string" || outcome.candidateId.trim().length === 0 ||
           typeof outcome.promoted !== "boolean" ||
@@ -39,12 +41,13 @@ export function summarizeCandidateResearchMemory(
         throw new TypeError("Invalid candidate evidence");
       }
       const item = grouped.get(outcome.candidateId) ?? {
-        evaluations: 0, passed: 0, rejected: 0, datasets: new Set<string>(),
+        evaluations: 0, passed: 0, rejected: 0, datasets: new Set<string>(), policies: new Set<string>(),
         latestAt: -Infinity, latestReason: "", returnTotal: 0, worstDrawdownPct: 0,
       };
       item.evaluations++;
       if (outcome.promoted) item.passed++; else item.rejected++;
       item.datasets.add(datasetKey);
+      item.policies.add(policyKey);
       item.returnTotal += outcome.medianReturnImprovementPct;
       item.worstDrawdownPct = Math.max(item.worstDrawdownPct, outcome.worstDrawdownPct);
       if (run.createdAt >= item.latestAt) {
@@ -61,6 +64,7 @@ export function summarizeCandidateResearchMemory(
     passed: item.passed,
     rejected: item.rejected,
     distinctDatasets: item.datasets.size,
+    distinctPolicies: item.policies.size,
     latestAt: item.latestAt,
     latestReason: item.latestReason,
     averageReturnImprovementPct: item.returnTotal / item.evaluations,
