@@ -245,11 +245,12 @@ function Page() {
               <div key={item.candidateId} className="rounded-lg border border-border p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm font-semibold">{item.candidateId}</p>
-                  <span className="text-xs text-muted-foreground">{item.evaluations} evaluation{item.evaluations === 1 ? "" : "s"} · {item.distinctDatasets} dataset window{item.distinctDatasets === 1 ? "" : "s"} · {item.distinctPolicies} policy variant{item.distinctPolicies === 1 ? "" : "s"}</span>
+                  <span className="text-xs text-muted-foreground">{item.evaluations} evaluations · {item.distinctContexts} distinct data/policy contexts · {item.rejectedContexts} rejected contexts</span>
                 </div>
                 <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-muted-foreground sm:grid-cols-4">
                   <span>Passed: {item.passed}</span>
                   <span>Rejected: {item.rejected}</span>
+                  <span>Distinct rejection contexts: {item.rejectedContexts}</span>
                   <span>Average median return Δ: {item.averageReturnImprovementPct.toFixed(2)}%</span>
                   <span>Worst drawdown: {item.worstDrawdownPct.toFixed(2)}%</span>
                 </div>
