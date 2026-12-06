@@ -7,7 +7,7 @@ import { useTrading } from "@/lib/trading/store";
 import { parseHistoricalCandlesCsv } from "@/lib/trading/historical-csv";
 import { evaluateStrategyCandidate, type CandidateEvaluation } from "@/lib/trading/walk-forward";
 import { runBacktest } from "@/lib/trading/backtest";
-import { analyzeTradeOutcomes, type TradeDiagnostics, type TradeGroupStats } from "@/lib/trading/trade-diagnostics";
+import { analyzeTradeOutcomes, buildDiagnosticInsights, type TradeDiagnostics, type TradeGroupStats, type DiagnosticInsight } from "@/lib/trading/trade-diagnostics";
 import type { Candle } from "@/lib/trading/types";
 import { analyzeHistoricalDataQuality, type HistoricalDataQuality } from "@/lib/trading/data-quality";
 import {
@@ -32,6 +32,7 @@ function Page() {
   const [evaluating, setEvaluating] = useState(false);
   const [evaluationMessage, setEvaluationMessage] = useState("");
   const [tradeDiagnostics, setTradeDiagnostics] = useState<TradeDiagnostics | null>(null);
+  const [diagnosticInsights, setDiagnosticInsights] = useState<DiagnosticInsight[]>([]);
   const [diagnosticMessage, setDiagnosticMessage] = useState("");
   const [evaluationHistory, setEvaluationHistory] = useState<HistoricalEvaluationRun[]>(() => {
     if (typeof window === "undefined") return [];
@@ -60,6 +61,7 @@ function Page() {
     setDataError("");
     setEvaluationMessage("");
     setTradeDiagnostics(null);
+    setDiagnosticInsights([]);
     setDiagnosticMessage("");
     if (!file) return;
     try {
@@ -88,6 +90,7 @@ function Page() {
       });
       const diagnostics = analyzeTradeOutcomes(result.trades, historicalCandles);
       setTradeDiagnostics(diagnostics);
+      setDiagnosticInsights(buildDiagnosticInsights(diagnostics.byRegimeAndSide));
       setDiagnosticMessage("Historical analysis completed for " + result.trades.length + " closed trades. This is retrospective attribution, not a prediction or guarantee.");
     } catch (error) {
       setDiagnosticMessage(error instanceof Error ? error.message : "Could not analyze historical trade outcomes.");
@@ -222,6 +225,8 @@ function Page() {
                 <Metric label="Regime classified" value={String(tradeDiagnostics.classifiedTrades)} />
                 <Metric label="Insufficient entry history" value={String(tradeDiagnostics.unclassifiedTrades)} />
               </div>
+              <DiagnosticInsights insights={diagnosticInsights} />
+              <DiagnosticTable title="Results by regime and direction" rows={tradeDiagnostics.byRegimeAndSide} />
               <DiagnosticTable title="Results by market regime" rows={tradeDiagnostics.byRegime} />
               <DiagnosticTable title="Results by direction" rows={tradeDiagnostics.bySide} />
               <DiagnosticTable title="Results by exit reason" rows={tradeDiagnostics.byExitReason} />
@@ -331,7 +336,7 @@ function Page() {
   );
 }
 
-function DiagnosticTable({ title, rows }: { title: string; rows: TradeGroupStats[] }) {
+function DiagnosticInsights({ insights }: { insights: DiagnosticInsight[] }) {\n  return (\n    <div className="rounded-lg border border-border p-3">\n      <p className="mb-2 text-sm font-semibold">Evidence-based review prompts</p>\n      {insights.length ? <div className="space-y-2">{insights.map((item) => (\n        <div key={item.key} className="rounded-md bg-muted/30 p-2 text-xs">\n          <p className="font-semibold">{item.kind === "caution" ? "Caution — review weak segment" : "Potential strength — verify out of sample"}</p>\n          <p className="mt-1 text-muted-foreground">{item.message}</p>\n          <p className="mt-1 text-muted-foreground">{item.sampleSize} trades · expectancy {item.expectancy.toFixed(3)} · net P&L {item.netPnl.toFixed(2)}</p>\n        </div>\n      ))}</div> : <p className="text-xs text-muted-foreground">No regime/direction segment has at least 8 trades with a consistently positive or negative net result. More observations are needed.</p>}\n      <p className="mt-2 text-xs text-muted-foreground">Eight trades is only a screening floor, not statistical significance. These prompts never alter settings; test any idea with fresh walk-forward folds.</p>\n    </div>\n  );\n}\n\nfunction DiagnosticTable({ title, rows }: { title: string; rows: TradeGroupStats[] }) {
   return (
     <div className="rounded-lg border border-border p-3">
       <p className="mb-2 text-sm font-semibold">{title}</p>
