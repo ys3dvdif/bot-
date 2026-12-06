@@ -34,6 +34,32 @@ describe("TheTrueTrade breadth history", () => {
     expect(isTheTrueTradeBreadthObservation({ ...observation(1), freshMarkets: 9 })).toBe(false);
   });
 
+  it("rejects inconsistent percentages, impossible metrics, and invalid timestamps", () => {
+    const valid = observation(100);
+    expect(isTheTrueTradeBreadthObservation({ ...valid, buyPressurePct: 50 })).toBe(false);
+    expect(isTheTrueTradeBreadthObservation({ ...valid, medianSpreadBps: -0.1 })).toBe(false);
+    expect(isTheTrueTradeBreadthObservation({ ...valid, medianAbsImbalancePct: 100.1 })).toBe(false);
+    expect(isTheTrueTradeBreadthObservation({ ...valid, timestamp: 0 })).toBe(false);
+    expect(isTheTrueTradeBreadthObservation({ ...valid, timestamp: 1.5 })).toBe(false);
+  });
+
+  it("accepts empty breadth only when all percentage metrics are null", () => {
+    const empty: TheTrueTradeMarketBreadth = {
+      requestedMarkets: 2,
+      freshMarkets: 0,
+      excludedMarkets: 2,
+      pressureCounts: { buy_pressure: 0, sell_pressure: 0, balanced: 0 },
+      buyPressurePct: null,
+      sellPressurePct: null,
+      balancedPct: null,
+      medianSpreadBps: null,
+      medianAbsImbalancePct: null,
+      medianMicropriceEdgeBps: null,
+    };
+    expect(createTheTrueTradeBreadthObservation(empty, 100)).not.toBeNull();
+    expect(createTheTrueTradeBreadthObservation({ ...empty, buyPressurePct: 0 }, 100)).toBeNull();
+  });
+
   it("keeps observations chronological and replaces duplicate timestamps", () => {
     const first = observation(100);
     const later = observation(300);
