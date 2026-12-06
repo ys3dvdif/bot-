@@ -11,7 +11,7 @@ function evaluation(candidateId: string, improvement: number, promoted = improve
  minimumPositiveReturnFolds: 2, maximumFoldUnderperformancePct: 5, regimesCovered: 3, minimumDistinctRegimes: 2,
  folds: [1,2,3].map(index => ({ index, startAt:index*1000, endAt:index*2000, regime:(["trend_up","range","trend_down"] as const)[index-1]!,
  baseline:{totalReturnPct:1,maxDrawdownPct:3,performance:{expectancy:0.2},trades:[{} as never]},
- candidate:{totalReturnPct:1+improvement,maxDrawdownPct:4,performance:{expectancy:0.4},trades:[{} as never]} })) };
+ candidate:{totalReturnPct:1+improvement*index,maxDrawdownPct:4,performance:{expectancy:0.4+improvement*index},trades:[{} as never]} })) };
 }
 function run(id:string,at:number,label:string,result:CandidateEvaluation) {
  return summarizeEvaluationRun({ id,createdAt:at,dataLabel:label,
@@ -39,6 +39,11 @@ describe("candidate research prioritization",()=>{
   const lowRank=ranked.find(item=>item.changedField==="minScore"&&item.direction==="lower");
   const highRank=ranked.find(item=>item.changedField==="minScore"&&item.direction==="higher");
   expect(lowRank).toMatchObject({evidence:"supported",supportingProfiles:1,distinctContexts:2});
+  expect(lowRank?.regimeBreakdown.trend_up).toMatchObject({evidence:"supported",distinctContexts:2});
+  expect(lowRank?.regimeBreakdown.trend_up.averageReturnImprovementPct).toBeCloseTo(0.7,10);
+  expect(lowRank?.regimeBreakdown.range.averageReturnImprovementPct).toBeCloseTo(1.4,10);
+  expect(lowRank?.regimeBreakdown.trend_down.averageReturnImprovementPct).toBeCloseTo(2.1,10);
+  expect(lowRank?.regimeBreakdown.high_volatility).toMatchObject({evidence:"insufficient",distinctContexts:0,averageReturnImprovementPct:null});
   expect(highRank?.evidence).toBe("supported");
   expect(highRank?.averageReturnImprovementPct).toBeCloseTo(-0.3,10);
   expect(ranked[0]?.direction).toBe("lower");
