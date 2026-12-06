@@ -80,3 +80,38 @@ export function serializeTheTrueTradeBreadthHistory(
   return JSON.stringify(history.filter(isTheTrueTradeBreadthObservation)
     .slice(-THE_TRUETRADE_BREADTH_HISTORY_LIMIT));
 }
+
+export type TheTrueTradeBreadthComparison = {
+  elapsedMs: number;
+  freshMarketsDelta: number;
+  buyPressureDeltaPct: number | null;
+  sellPressureDeltaPct: number | null;
+  balancedDeltaPct: number | null;
+  medianSpreadDeltaBps: number | null;
+  medianAbsImbalanceDeltaPct: number | null;
+  medianMicropriceEdgeDeltaBps: number | null;
+};
+
+function difference(current: number | null, previous: number | null): number | null {
+  return current === null || previous === null ? null : current - previous;
+}
+
+/** Descriptive difference between two chronological breadth scans; never a signal. */
+export function compareTheTrueTradeBreadthObservations(
+  current: TheTrueTradeBreadthObservation,
+  previous: TheTrueTradeBreadthObservation,
+): TheTrueTradeBreadthComparison | null {
+  if (!isTheTrueTradeBreadthObservation(current) ||
+      !isTheTrueTradeBreadthObservation(previous) ||
+      current.timestamp <= previous.timestamp) return null;
+  return {
+    elapsedMs: current.timestamp - previous.timestamp,
+    freshMarketsDelta: current.freshMarkets - previous.freshMarkets,
+    buyPressureDeltaPct: difference(current.buyPressurePct, previous.buyPressurePct),
+    sellPressureDeltaPct: difference(current.sellPressurePct, previous.sellPressurePct),
+    balancedDeltaPct: difference(current.balancedPct, previous.balancedPct),
+    medianSpreadDeltaBps: difference(current.medianSpreadBps, previous.medianSpreadBps),
+    medianAbsImbalanceDeltaPct: difference(current.medianAbsImbalancePct, previous.medianAbsImbalancePct),
+    medianMicropriceEdgeDeltaBps: difference(current.medianMicropriceEdgeBps, previous.medianMicropriceEdgeBps),
+  };
+}
