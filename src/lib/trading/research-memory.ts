@@ -7,6 +7,8 @@ export type CandidateResearchMemory = {
   rejected: number;
   distinctDatasets: number;
   distinctPolicies: number;
+  distinctContexts: number;
+  rejectedContexts: number;
   latestAt: number;
   latestReason: string;
   averageReturnImprovementPct: number;
@@ -23,7 +25,7 @@ export function summarizeCandidateResearchMemory(
   if (!Array.isArray(runs)) throw new TypeError("Evaluation runs must be an array");
   const grouped = new Map<string, {
     evaluations: number; passed: number; rejected: number;
-    datasets: Set<string>; policies: Set<string>; latestAt: number; latestReason: string;
+    datasets: Set<string>; policies: Set<string>; contexts: Set<string>; rejectedContexts: Set<string>; latestAt: number; latestReason: string;
     returnTotal: number; worstDrawdownPct: number;
   }>();
 
@@ -33,6 +35,7 @@ export function summarizeCandidateResearchMemory(
         !Array.isArray(run.outcomes)) throw new TypeError("Invalid archived evaluation run");
     const datasetKey = [run.dataLabel, run.candleCount, run.firstCandleAt, run.lastCandleAt].join("|");
     const policyKey = JSON.stringify(Object.keys(run.policy).sort().map((key) => [key, run.policy[key as keyof typeof run.policy]]));
+    const contextKey = JSON.stringify([datasetKey, policyKey]);
     for (const outcome of run.outcomes) {
       if (!outcome || typeof outcome.candidateId !== "string" || outcome.candidateId.trim().length === 0 ||
           typeof outcome.promoted !== "boolean" ||
@@ -41,13 +44,15 @@ export function summarizeCandidateResearchMemory(
         throw new TypeError("Invalid candidate evidence");
       }
       const item = grouped.get(outcome.candidateId) ?? {
-        evaluations: 0, passed: 0, rejected: 0, datasets: new Set<string>(), policies: new Set<string>(),
+        evaluations: 0, passed: 0, rejected: 0, datasets: new Set<string>(), policies: new Set<string>(), contexts: new Set<string>(), rejectedContexts: new Set<string>(),
         latestAt: -Infinity, latestReason: "", returnTotal: 0, worstDrawdownPct: 0,
       };
       item.evaluations++;
       if (outcome.promoted) item.passed++; else item.rejected++;
       item.datasets.add(datasetKey);
       item.policies.add(policyKey);
+      item.contexts.add(contextKey);
+      if (!outcome.promoted) item.rejectedContexts.add(contextKey);
       item.returnTotal += outcome.medianReturnImprovementPct;
       item.worstDrawdownPct = Math.max(item.worstDrawdownPct, outcome.worstDrawdownPct);
       if (run.createdAt >= item.latestAt) {
@@ -65,6 +70,8 @@ export function summarizeCandidateResearchMemory(
     rejected: item.rejected,
     distinctDatasets: item.datasets.size,
     distinctPolicies: item.policies.size,
+    distinctContexts: item.contexts.size,
+    rejectedContexts: item.rejectedContexts.size,
     latestAt: item.latestAt,
     latestReason: item.latestReason,
     averageReturnImprovementPct: item.returnTotal / item.evaluations,
