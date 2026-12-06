@@ -9,7 +9,7 @@ import { Panel, RiskNotice } from "@/components/app/Panel";
 import { getTheTrueTradeMarkets, getTheTrueTradeOrderBook, getPreferredMarketQuote } from "@/lib/trading.functions";
 import { analyzeTheTrueTradeOrderBook } from "@/lib/trading/orderbook-intelligence";
 import { analyzeOrderBookPressureStability } from "@/lib/trading/orderbook-stability";
-import { ORDER_BOOK_HISTORY_KEY, appendOrderBookObservation, createOrderBookObservation, evaluateOrderBookForwardOutcomes, evaluateOrderBookNonOverlappingForwardOutcomes, getOrderBookEvidenceLevel, parseOrderBookHistory, serializeOrderBookHistory, summarizeOrderBookSamplingCoverage, type OrderBookObservation } from "@/lib/trading/orderbook-research";
+import { ORDER_BOOK_HISTORY_KEY, appendOrderBookObservation, createOrderBookObservation, evaluateOrderBookForwardOutcomes, evaluateOrderBookNonOverlappingForwardOutcomes, getOrderBookEvidenceLevel, parseOrderBookHistory, serializeOrderBookHistory, summarizeOrderBookSamplingCoverage, summarizeOrderBookSnapshotQuality, type OrderBookObservation, type OrderBookQualityEvent } from "@/lib/trading/orderbook-research";
 
 export const Route = createFileRoute("/markets")({
   head: () => ({
@@ -31,6 +31,7 @@ function MarketsPage() {
   const [selected, setSelected] = useState("");
   const [quoteSide, setQuoteSide] = useState<"buy" | "sell">("buy");
   const [orderBookHistory, setOrderBookHistory] = useState<OrderBookObservation[]>([]);
+  const [qualityEvents, setQualityEvents] = useState<OrderBookQualityEvent[]>([]);
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const marketsQuery = useQuery({
     queryKey: ["thetruetrade-markets"],
@@ -61,6 +62,7 @@ function MarketsPage() {
   const nonOverlappingMetrics = selected ? evaluateOrderBookNonOverlappingForwardOutcomes(orderBookHistory, selected) : [];
   const pressureStability = selected ? analyzeOrderBookPressureStability(orderBookHistory, selected) : null;
   const samplingCoverage = selected ? summarizeOrderBookSamplingCoverage(orderBookHistory, selected) : null;
+  const samplingQuality = selected ? summarizeOrderBookSnapshotQuality(qualityEvents, selected) : null;
 
   useEffect(() => {
     try {
@@ -89,6 +91,21 @@ function MarketsPage() {
       setOrderBookHistory((current) => appendOrderBookObservation(current, observation));
     }
   }, [historyLoaded, latestBook, selected]);
+
+  useEffect(() => {
+    if (!selected || !latestBook) return;
+    const intelligence = analyzeTheTrueTradeOrderBook(latestBook);
+    const quality: OrderBookQualityEvent["quality"] = intelligence.quality === "stale"
+      ? "stale"
+      : intelligence.quality === "invalid"
+        ? "invalid"
+        : intelligence.pressure === "insufficient_depth"
+          ? "insufficient_depth"
+          : "usable";
+    setQualityEvents((current) => current.some((event) =>
+      event.tickerId === selected && event.timestamp === latestBook.timestamp
+    ) ? current : [...current, { tickerId: selected, timestamp: latestBook.timestamp, quality }].slice(-5_000));
+  }, [latestBook, selected]);
 
   return (
     <div className="space-y-4">
@@ -289,6 +306,19 @@ function MarketsPage() {
                   <p className="mt-2 text-xs text-muted-foreground">Collecting snapshots. Forward outcomes appear after enough later observations are available.</p>
                 )}
                 <p className="mt-2 text-xs text-muted-foreground">Snapshots are collected only while this contract is selected and the page remains open, and are stored locally in this browser (up to 5,000 across contracts). Forward returns compare each pressure observation with later snapshots of the same contract; long collection gaps are skipped. Evidence labels are based only on sample count (under 20, 20–49, or 50+); they are not statistical significance ratings. Horizons overlap, samples are correlated, and these descriptive statistics do not establish predictive edge or authorize trades.</p>
+                {samplingQuality && (
+                  <div className="mt-4 border-t border-border pt-3">
+                    <h4 className="text-xs font-semibold">Snapshot quality · this page session</h4>
+                    <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-5">
+                      <div><p className="text-xs text-muted-foreground">Observed</p><p className="num text-sm font-semibold">{samplingQuality.total}</p></div>
+                      <div><p className="text-xs text-muted-foreground">Usable</p><p className="num text-sm font-semibold">{samplingQuality.usable}</p></div>
+                      <div><p className="text-xs text-muted-foreground">Stale</p><p className="num text-sm font-semibold">{samplingQuality.stale}</p></div>
+                      <div><p className="text-xs text-muted-foreground">Invalid</p><p className="num text-sm font-semibold">{samplingQuality.invalid}</p></div>
+                      <div><p className="text-xs text-muted-foreground">Insufficient depth</p><p className="num text-sm font-semibold">{samplingQuality.insufficient_depth}</p></div>
+                    </div>
+                    <p className="mt-2 text-xs text-muted-foreground">Counts each unique contract/timestamp once while this page remains open. These counters describe snapshots received by this page; failed network requests are not included, and the counters reset when the page session ends.</p>
+                  </div>
+                )}
                 {samplingCoverage && (
                   <div className="mt-4 border-t border-border pt-3">
                     <h4 className="text-xs font-semibold">Sampling coverage · actual saved observations</h4>
