@@ -128,3 +128,27 @@ export function applyTheTrueTradePaperSnapshot(
   return { ...next, position, consecutivePressure: null, consecutiveCount: 0,
     lastMessage: `Demo ${side.toUpperCase()} opened at ${entryPrice.toPrecision(8)} using TheTrueTrade order-book quote.` };
 }
+
+export function closeTheTrueTradePaperPosition(
+  state: TheTrueTradePaperState,
+  intelligence: OrderBookIntelligence,
+  now = Date.now(),
+): TheTrueTradePaperState {
+  const position = state.position;
+  if (!position || intelligence.quality !== "fresh" || intelligence.midPrice == null || intelligence.spreadBps == null) {
+    return { ...state, lastMessage: "Manual close blocked: a fresh valid order-book quote is required." };
+  }
+  const exitPrice = position.side === "long"
+    ? intelligence.midPrice * (1 - intelligence.spreadBps / 20_000)
+    : intelligence.midPrice * (1 + intelligence.spreadBps / 20_000);
+  const grossPnl = (position.side === "long" ? exitPrice - position.entryPrice : position.entryPrice - exitPrice) * position.qty;
+  const fees = (position.entryPrice * position.qty + exitPrice * position.qty) * PAPER_FEE_RATE;
+  const netPnl = grossPnl - fees;
+  const trade: PaperClosedTrade = {
+    id: position.id, side: position.side, qty: position.qty, entryPrice: position.entryPrice,
+    exitPrice, openedAt: position.openedAt, closedAt: now, grossPnl, fees, netPnl, reason: "manual",
+  };
+  return { ...state, balance: state.balance + netPnl, position: null,
+    trades: [trade, ...state.trades].slice(0, 200), consecutivePressure: null, consecutiveCount: 0,
+    lastMessage: `Demo position manually closed. Net P&L ${netPnl.toFixed(4)} USDT.` };
+}
