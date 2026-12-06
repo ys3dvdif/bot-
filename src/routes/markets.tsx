@@ -6,7 +6,7 @@ import { Activity, RefreshCw, RadioTower } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Panel, RiskNotice } from "@/components/app/Panel";
-import { getTheTrueTradeMarkets, getTheTrueTradeOrderBook, getPreferredMarketQuote } from "@/lib/trading.functions";
+import { getTheTrueTradeMarkets, getTheTrueTradeOrderBook, getPreferredMarketQuote, researchTheTrueTradeMarketsFn } from "@/lib/trading.functions";
 import { analyzeTheTrueTradeOrderBook } from "@/lib/trading/orderbook-intelligence";
 import { analyzeOrderBookPressureStability } from "@/lib/trading/orderbook-stability";
 import { ORDER_BOOK_HISTORY_KEY, appendOrderBookObservation, createOrderBookObservation, evaluateOrderBookForwardOutcomes, evaluateOrderBookNonOverlappingForwardOutcomes, evaluateOrderBookTemporalHoldoutForwardOutcomes, getOrderBookEvidenceLevel, parseOrderBookHistory, serializeOrderBookHistory, summarizeOrderBookRequestHealth, summarizeOrderBookSamplingCoverage, summarizeOrderBookSnapshotQuality, type OrderBookObservation, type OrderBookQualityEvent, type OrderBookRequestEvent } from "@/lib/trading/orderbook-research";
@@ -28,6 +28,14 @@ function MarketsPage() {
   const fetchMarkets = useServerFn(getTheTrueTradeMarkets);
   const fetchBook = useServerFn(getTheTrueTradeOrderBook);
   const fetchPreferredQuote = useServerFn(getPreferredMarketQuote);
+  const researchMarkets = useServerFn(researchTheTrueTradeMarketsFn);
+  const [scanTickers, setScanTickers] = useState<string[]>([]);
+  const researchQuery = useQuery({
+    queryKey: ["thetruetrade-market-research", scanTickers],
+    queryFn: () => researchMarkets({ data: { tickerIds: scanTickers } }),
+    enabled: false,
+    retry: 0,
+  });
   const [selected, setSelected] = useState("");
   const [quoteSide, setQuoteSide] = useState<"buy" | "sell">("buy");
   const [orderBookHistory, setOrderBookHistory] = useState<OrderBookObservation[]>([]);
@@ -194,6 +202,71 @@ function MarketsPage() {
             Source: TheTrueTrade public contracts feed · Fetched at {new Date(marketsQuery.data.fetchedAt).toLocaleTimeString()}
           </p>
         )}
+      </Panel>
+
+      <Panel title="TheTrueTrade · Multi-Market Order-Book Research">
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted-foreground">Select up to 8 active perpetual contracts. Each market is fetched independently from the public TheTrueTrade order-book feed.</p>
+            <Button size="sm" onClick={() => void researchQuery.refetch()} disabled={scanTickers.length === 0 || researchQuery.isFetching}>
+              <Activity className="mr-2 h-4 w-4" />{researchQuery.isFetching ? "Scanning…" : "Scan selected markets"}
+            </Button>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {markets.map((market) => {
+              const checked = scanTickers.includes(market.tickerId);
+              return (
+                <label key={market.tickerId} className="flex cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    disabled={!checked && scanTickers.length >= 8}
+                    onChange={(event) => setScanTickers((current) =>
+                      event.target.checked
+                        ? [...current, market.tickerId].slice(0, 8)
+                        : current.filter((ticker) => ticker !== market.tickerId)
+                    )}
+                  />
+                  <span className="font-medium">{market.tickerId}</span>
+                </label>
+              );
+            })}
+          </div>
+          <p className="text-xs text-muted-foreground">{scanTickers.length}/8 selected · No candles are fabricated and no orders are sent.</p>
+          {researchQuery.isFetching && <p className="text-sm text-muted-foreground">Fetching independent order-book snapshots…</p>}
+          {researchQuery.data?.observations && (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] text-sm">
+                <thead className="text-left text-xs text-muted-foreground">
+                  <tr className="border-b border-border">
+                    <th className="py-2 pr-3">Contract</th><th className="py-2 pr-3">Quality</th>
+                    <th className="py-2 pr-3">Depth pressure</th><th className="py-2 pr-3 text-right">Imbalance</th>
+                    <th className="py-2 pr-3 text-right">Spread</th><th className="py-2 pr-3 text-right">Microprice edge</th>
+                    <th className="py-2 text-right">Depth levels</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {researchQuery.data.observations.map((row) => (
+                    <tr key={row.tickerId} className="border-b border-border/60">
+                      <td className="py-2 pr-3 font-medium">{row.tickerId}</td>
+                      <td className="py-2 pr-3">{row.quality}</td>
+                      <td className="py-2 pr-3">{row.pressure.replaceAll("_", " ")}</td>
+                      <td className="num py-2 pr-3 text-right">{row.imbalance == null ? "—" : (row.imbalance * 100).toFixed(1) + "%"}</td>
+                      <td className="num py-2 pr-3 text-right">{row.spreadBps == null ? "—" : row.spreadBps.toFixed(2) + " bps"}</td>
+                      <td className="num py-2 pr-3 text-right">{row.micropriceEdgeBps == null ? "—" : row.micropriceEdgeBps.toFixed(2) + " bps"}</td>
+                      <td className="num py-2 text-right">{row.depthLevels}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {researchQuery.data.observations.map((row) => (
+                <p key={row.tickerId + "-explanation"} className="mt-1 text-xs text-muted-foreground">{row.tickerId}: {row.explanation}</p>
+              ))}
+              <p className="mt-3 text-xs text-muted-foreground">Fetched {new Date(researchQuery.data.fetchedAt).toLocaleTimeString()} · {researchQuery.data.interpretation}</p>
+            </div>
+          )}
+          {researchQuery.isError && <p role="alert" className="text-sm text-destructive">Multi-market research request failed. Refresh the market list and try again.</p>}
+        </div>
       </Panel>
 
       <Panel title="TheTrueTrade · Contract Risk Limits">
