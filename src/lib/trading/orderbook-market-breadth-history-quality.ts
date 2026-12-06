@@ -16,6 +16,8 @@ export type TheTrueTradeBreadthHistoryQuality = {
   sellPressureStdDevPct: number | null;
   balancedStdDevPct: number | null;
   medianSpreadStdDevBps: number | null;
+  medianAbsImbalanceStdDevPct: number | null;
+  medianMicropriceEdgeStdDevBps: number | null;
 };
 
 function median(values: readonly number[]): number | null {
@@ -73,5 +75,7 @@ export function summarizeTheTrueTradeBreadthHistoryQuality(
     sellPressureStdDevPct: populationStdDev(collectMetric("sellPressurePct")),
     balancedStdDevPct: populationStdDev(collectMetric("balancedPct")),
     medianSpreadStdDevBps: populationStdDev(collectMetric("medianSpreadBps")),
+    medianAbsImbalanceStdDevPct: populationStdDev(collectMetric("medianAbsImbalancePct")),
+    medianMicropriceEdgeStdDevBps: populationStdDev(collectMetric("medianMicropriceEdgeBps")),
   };
 }
