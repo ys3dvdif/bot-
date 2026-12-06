@@ -146,7 +146,7 @@ function MarketsPage() {
     if (observation) {
       setBreadthHistory((current) => appendTheTrueTradeBreadthObservation(current, observation));
     }
-  }, [breadthHistoryLoaded, marketBreadth, researchQuery.data]);
+  }, [breadthHistoryLoaded, researchQuery.data]);
 
   useEffect(() => {
     if (!historyLoaded || !selected || !latestBook) return;
