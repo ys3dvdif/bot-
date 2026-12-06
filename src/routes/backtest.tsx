@@ -236,16 +236,13 @@ function Page() {
 
       {mutation.isPending && (
         <Panel title="Running simulation">
-          <p className="text-sm text-muted-foreground">Fetching trade candles, mark-price candles and actual funding settlements, then simulating entries, stops, targets and costs. No orders are sent.</p>
+          <p className="text-sm text-muted-foreground">Fetching historical candles for offline research and simulating entries, stops, targets and costs. No orders are sent.</p>
         </Panel>
       )}
 
       {result && (
         <>
           <Panel title={`Results · ${symbol} · ${timeframe}`}>
-            <div className="mb-3 rounded-lg border border-border bg-muted/20 p-3 text-xs text-muted-foreground">
-              Derivatives data: {result.derivativesDataSource}. Mark candles: {result.markPriceCandleCount.toLocaleString()} · Historical funding settlements: {result.fundingEventCount.toLocaleString()}. Margin model: {result.marginBracketSource}. {result.marginBracketFetchedAt ? `Bracket snapshot: ${new Date(result.marginBracketFetchedAt).toLocaleString()}.` : "No Binance account bracket credentials configured; using the manual flat-margin assumption."}
-            </div>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <Metric label="Final equity" value={money(result.finalEquity)} />
               <Metric label="Total return" value={pct(result.totalReturnPct)} positive={result.totalReturnPct >= 0} />
@@ -382,7 +379,6 @@ function Page() {
 
       <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/20 p-3 text-xs text-muted-foreground">
         {result && result.totalReturnPct >= 0 ? <TrendingUp className="mt-0.5 h-4 w-4 shrink-0" /> : <TrendingDown className="mt-0.5 h-4 w-4 shrink-0" />}
-        Backtests use historical Binance USD-M funding settlements and their associated settlement mark prices, plus historical mark-price OHLC for liquidation triggers. The liquidation threshold still uses a simplified maintenance-margin formula: exchange leverage brackets, position-specific maintenance tiers, isolated/cross margin, insurance-fund execution and exact liquidation fees are not modeled. Mark-price candles are timeframe OHLC, so intrabar sequencing remains approximate; liquidation is prioritized over stops/targets when both are touched. Historical results do not predict future results. The strategy is deterministic and is not a machine-learning predictor.
       </div>
       <RiskNotice />
     </div>
