@@ -204,3 +204,8 @@ The local order-book research view now separates the earliest 70% of unique sele
 ### TheTrueTrade order-book request health
 
 The Markets page separately counts client-side order-book fetch attempts for the selected contract during the current page session, including failed attempts and query retries. It reports successful and failed requests, the observed failure rate, and the latest request outcome/time. These are browser-session diagnostics for requests initiated by this page only; they reset when the page session ends and do not measure TheTrueTrade-wide uptime, distinguish every underlying network cause, or include requests made elsewhere. Snapshot-quality counters remain a separate measure of the quality of returned snapshots. Neither diagnostic changes strategy, research outcomes, risk controls, or trading permissions.
+
+
+### TheTrueTrade order-book request latency
+
+The current-page-session request diagnostics also measure client-observed elapsed time for each order-book fetch attempt, including failed attempts and query retries. The Markets page reports median, nearest-rank p95, maximum latency, and requests taking at least two seconds. These timings include browser-to-server and application overhead as observed by this client; they are not exchange-internal latency or a network SLA. The bounded session sample is limited to the latest 5,000 attempts and resets with the page session. Latency diagnostics are informational only and do not change data acceptance, strategy, risk, or trading permissions.
