@@ -179,3 +179,8 @@ The Markets page also summarizes the continuity of recent TheTrueTrade order-boo
 ### TheTrueTrade order-book sampling coverage
 
 The local order-book research view reports the observed collection span, median and maximum snapshot gaps, the number of intervals within the 30-second continuity threshold, and the number of longer gaps. Coverage is calculated from saved, deduplicated observations for the selected contract; it does not estimate missed market events, exchange uptime, or the probability of a future price move. Long gaps remain visible rather than being silently treated as continuous sampling. These diagnostics are read-only research metadata and do not alter strategy, candidate promotion, risk controls, or paper/live execution.
+
+
+### Non-overlapping order-book outcome sensitivity check
+
+Alongside the descriptive overlapping 1-, 3-, and 6-snapshot forward outcomes, the Markets page reports a greedy non-overlapping sensitivity view. Within each pressure/horizon group, a selected forward window prevents the next selected window from reusing its snapshots; windows crossing long collection gaps are skipped and duplicate timestamps are deduplicated. This reduces one source of sample dependence but does not make different pressure groups independent, remove market-regime dependence, or establish predictive edge. Treat it as a robustness comparison only, not a trading signal or promotion criterion.
