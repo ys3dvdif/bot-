@@ -57,6 +57,8 @@ export type HistoricalEvaluationRun = {
   createdAt: number;
   dataLabel: string;
   candleCount: number;
+  /** Deterministic OHLCV fingerprint; absent only in legacy archived runs. */
+  dataFingerprint?: string;
   firstCandleAt: number;
   lastCandleAt: number;
   baselineProfileId: string;
@@ -74,7 +76,8 @@ function validRun(value: unknown): value is HistoricalEvaluationRun {
   const run = value as Partial<HistoricalEvaluationRun>;
   if (typeof run.id !== "string" || !run.id || !finite(run.createdAt) ||
       typeof run.dataLabel !== "string" || !run.dataLabel ||
-      !Number.isInteger(run.candleCount) || (run.candleCount ?? 0) < 100 ||\n      (run.dataFingerprint !== undefined && (typeof run.dataFingerprint !== "string" || !/^[a-f0-9]{16}$/.test(run.dataFingerprint))) ||
+      !Number.isInteger(run.candleCount) || (run.candleCount ?? 0) < 100 ||
+      (run.dataFingerprint !== undefined && (typeof run.dataFingerprint !== "string" || !/^[a-f0-9]{16}$/.test(run.dataFingerprint))) ||
       !finite(run.firstCandleAt) || !finite(run.lastCandleAt) ||
       run.firstCandleAt! >= run.lastCandleAt! ||
       typeof run.baselineProfileId !== "string" || !run.baselineProfileId ||
@@ -128,7 +131,7 @@ export function summarizeEvaluationRun(input: {
 }): HistoricalEvaluationRun {
   if (!input.id.trim() || !input.dataLabel.trim() || !input.baselineProfileId.trim() ||
       !finite(input.createdAt) || input.candles.length < 100 ||
-      input.candles.some((c, index) => !finite(c.t) || (index > 0 && c.t <= input.candles[index - 1]!.t)) ||
+      input.candles.some((c, index) => ![c.t, c.o, c.h, c.l, c.c, c.v].every(finite) || c.o <= 0 || c.c <= 0 || c.v < 0 || c.h < Math.max(c.o, c.c, c.l) || c.l > Math.min(c.o, c.c, c.h) || (index > 0 && c.t <= input.candles[index - 1]!.t)) ||
       !input.evaluations.length || !input.policy) throw new RangeError("Invalid historical evaluation run metadata");
 
   // Two independent 32-bit FNV-1a streams fingerprint the complete ordered OHLCV series.
@@ -175,6 +178,7 @@ export function summarizeEvaluationRun(input: {
     createdAt: input.createdAt,
     dataLabel: input.dataLabel,
     candleCount: input.candles.length,
+    dataFingerprint,
     firstCandleAt: input.candles[0]!.t,
     lastCandleAt: input.candles[input.candles.length - 1]!.t,
     baselineProfileId: input.baselineProfileId,
