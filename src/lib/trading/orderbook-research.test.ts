@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  appendOrderBookObservation, evaluateOrderBookForwardOutcomes, getOrderBookEvidenceLevel,
+  appendOrderBookObservation, evaluateOrderBookForwardOutcomes, evaluateOrderBookNonOverlappingForwardOutcomes, getOrderBookEvidenceLevel,
   parseOrderBookHistory, serializeOrderBookHistory, summarizeOrderBookSamplingCoverage,
   type OrderBookObservation,
 } from "./orderbook-research";
@@ -87,4 +87,36 @@ describe("TheTrueTrade order-book research memory", () => {
     expect(coverage.connectedTransitionPct).toBeNull();
     expect(() => summarizeOrderBookSamplingCoverage([], "BTCUSDT-PERP", 0)).toThrow();
   });
+
+  it("evaluates non-overlapping forward windows without reusing adjacent outcomes", () => {
+    const history = [
+      observation(0, 100, "buy_pressure"),
+      observation(10_000, 101, "buy_pressure"),
+      observation(20_000, 102, "buy_pressure"),
+      observation(30_000, 103, "buy_pressure"),
+      observation(40_000, 104, "buy_pressure"),
+      observation(50_000, 105, "sell_pressure"),
+      observation(60_000, 106, "buy_pressure"),
+      observation(70_000, 107, "buy_pressure"),
+    ];
+    const overlapping = evaluateOrderBookForwardOutcomes(history, "BTCUSDT-PERP", 15_000);
+    const independentWindows = evaluateOrderBookNonOverlappingForwardOutcomes(history, "BTCUSDT-PERP", 15_000);
+    expect(overlapping.find((item) => item.horizon === 1 && item.pressure === "buy_pressure")?.samples).toBe(6);
+    expect(independentWindows.find((item) => item.horizon === 1 && item.pressure === "buy_pressure")?.samples).toBe(4);
+    expect(independentWindows.find((item) => item.horizon === 3 && item.pressure === "buy_pressure")?.samples).toBeLessThanOrEqual(2);
+  });
+
+  it("deduplicates timestamps and skips non-overlapping windows across long gaps", () => {
+    const history = [
+      observation(0, 100, "buy_pressure"),
+      observation(10_000, 101, "buy_pressure"),
+      observation(100_000, 102, "buy_pressure"),
+      observation(110_000, 103, "buy_pressure"),
+      observation(120_000, 104, "sell_pressure"),
+    ];
+    const metrics = evaluateOrderBookNonOverlappingForwardOutcomes(history, "BTCUSDT-PERP", 20_000);
+    expect(metrics.find((item) => item.horizon === 1 && item.pressure === "buy_pressure")?.samples).toBe(2);
+    expect(() => evaluateOrderBookNonOverlappingForwardOutcomes(history, "BTCUSDT-PERP", 0)).toThrow();
+  });
+
 });
