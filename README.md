@@ -184,3 +184,8 @@ The local order-book research view reports the observed collection span, median 
 ### Non-overlapping order-book outcome sensitivity check
 
 Alongside the descriptive overlapping 1-, 3-, and 6-snapshot forward outcomes, the Markets page reports a greedy non-overlapping sensitivity view. Within each pressure/horizon group, a selected forward window prevents the next selected window from reusing its snapshots; windows crossing long collection gaps are skipped and duplicate timestamps are deduplicated. This reduces one source of sample dependence but does not make different pressure groups independent, remove market-regime dependence, or establish predictive edge. Treat it as a robustness comparison only, not a trading signal or promotion criterion.
+
+
+### Local order-book history normalization
+
+When browser-local order-book history is loaded or saved, observations are sorted chronologically and duplicate contract/timestamp keys are collapsed deterministically (the first stored observation is retained). Identical timestamps belonging to different contracts remain separate. This prevents legacy or manually duplicated local records from inflating forward-outcome sample counts or creating artificial zero-time transitions. Normalization does not repair malformed observations; invalid histories remain rejected.
