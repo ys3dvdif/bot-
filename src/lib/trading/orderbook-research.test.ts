@@ -8,34 +8,6 @@ import {
 const observation = (timestamp: number, midPrice: number, pressure: OrderBookObservation["pressure"] = "buy_pressure", tickerId = "BTCUSDT-PERP"): OrderBookObservation => ({
   tickerId, timestamp, midPrice, pressure, imbalance:0.2,
   micropriceEdgeBps:0.5, spreadBps:2,
-
-  it("evaluates only the chronological holdout and never carries training snapshots into outcomes", () => {
-    const history = Array.from({ length: 10 }, (_, index) =>
-      observation(index * 10_000, 100 + index, index < 7 ? "sell_pressure" : "buy_pressure")
-    );
-    const result = evaluateOrderBookTemporalHoldoutForwardOutcomes(history, "BTCUSDT-PERP", 0.3, 15_000);
-    expect(result.trainingSnapshots).toBe(7);
-    expect(result.holdoutSnapshots).toBe(3);
-    expect(result.holdoutStartTimestamp).toBe(70_000);
-    expect(result.metrics.find((item) => item.horizon === 1 && item.pressure === "buy_pressure")?.samples).toBe(2);
-    expect(result.metrics.find((item) => item.horizon === 1 && item.pressure === "sell_pressure")?.samples).toBe(0);
-  });
-
-  it("deduplicates holdout timestamps, isolates contracts, and validates temporal split settings", () => {
-    const history = [
-      observation(0, 100),
-      observation(10_000, 101),
-      observation(10_000, 999, "sell_pressure"),
-      observation(20_000, 102, "buy_pressure", "ETHUSDT-PERP"),
-    ];
-    const result = evaluateOrderBookTemporalHoldoutForwardOutcomes(history, "BTCUSDT-PERP", 0.5);
-    expect(result.trainingSnapshots).toBe(1);
-    expect(result.holdoutSnapshots).toBe(1);
-    expect(result.metrics).toEqual([]);
-    expect(() => evaluateOrderBookTemporalHoldoutForwardOutcomes(history, "BTCUSDT-PERP", 1)).toThrow();
-    expect(() => evaluateOrderBookTemporalHoldoutForwardOutcomes(history, "BTCUSDT-PERP", 0, 0)).toThrow();
-  });
-
 });
 
 describe("TheTrueTrade order-book research memory", () => {
@@ -176,6 +148,33 @@ describe("TheTrueTrade order-book research memory", () => {
     const metrics = evaluateOrderBookNonOverlappingForwardOutcomes(history, "BTCUSDT-PERP", 20_000);
     expect(metrics.find((item) => item.horizon === 1 && item.pressure === "buy_pressure")?.samples).toBe(2);
     expect(() => evaluateOrderBookNonOverlappingForwardOutcomes(history, "BTCUSDT-PERP", 0)).toThrow();
+  });
+
+  it("evaluates only the chronological holdout and never carries training snapshots into outcomes", () => {
+    const history = Array.from({ length: 10 }, (_, index) =>
+      observation(index * 10_000, 100 + index, index < 7 ? "sell_pressure" : "buy_pressure")
+    );
+    const result = evaluateOrderBookTemporalHoldoutForwardOutcomes(history, "BTCUSDT-PERP", 0.3, 15_000);
+    expect(result.trainingSnapshots).toBe(7);
+    expect(result.holdoutSnapshots).toBe(3);
+    expect(result.holdoutStartTimestamp).toBe(70_000);
+    expect(result.metrics.find((item) => item.horizon === 1 && item.pressure === "buy_pressure")?.samples).toBe(2);
+    expect(result.metrics.find((item) => item.horizon === 1 && item.pressure === "sell_pressure")?.samples).toBe(0);
+  });
+
+  it("deduplicates holdout timestamps, isolates contracts, and validates temporal split settings", () => {
+    const history = [
+      observation(0, 100),
+      observation(10_000, 101),
+      observation(10_000, 999, "sell_pressure"),
+      observation(20_000, 102, "buy_pressure", "ETHUSDT-PERP"),
+    ];
+    const result = evaluateOrderBookTemporalHoldoutForwardOutcomes(history, "BTCUSDT-PERP", 0.5);
+    expect(result.trainingSnapshots).toBe(1);
+    expect(result.holdoutSnapshots).toBe(1);
+    expect(result.metrics).toEqual([]);
+    expect(() => evaluateOrderBookTemporalHoldoutForwardOutcomes(history, "BTCUSDT-PERP", 1)).toThrow();
+    expect(() => evaluateOrderBookTemporalHoldoutForwardOutcomes(history, "BTCUSDT-PERP", 0, 0)).toThrow();
   });
 
 });
