@@ -221,7 +221,7 @@ type Ctx = {
   setMode: (m: TradingMode) => void;
   evaluateNow: (symbol: string) => Signal;
   registerStrategyCandidate: (id: string, params: StrategyParams) => void;
-  generateStrategyCandidates: () => void;
+  generateStrategyCandidates: (previouslyRejectedSignatures?: readonly string[]) => void;
   recordStrategyEvaluation: (id: string, evaluation: CandidateEvaluation) => void;
   startStrategyTrial: (id: string) => void;
   completeStrategyTrial: (id: string) => void;
@@ -394,19 +394,19 @@ export function TradingProvider({ children }: { children: ReactNode }) {
     try { return log({ ...s, strategyRegistry: addStrategyCandidate(s.strategyRegistry, id, params, s.now) }, "system", `Strategy candidate ${id} registered`); }
     catch (error) { return log(s, "error", error instanceof Error ? error.message : "Candidate registration failed"); }
   }), []);
-  const generateStrategyCandidates = useCallback(() => setState((s) => {
+  const generateStrategyCandidates = useCallback((previouslyRejectedSignatures: readonly string[] = []) => setState((s) => {
     try {
-      const generated = buildStrategyCandidates(s.strategyRegistry);
+      const generated = buildStrategyCandidates(s.strategyRegistry, { previouslyRejectedSignatures });
       if (generated.candidates.length === 0) {
-        return log(s, "decision", `Candidate cycle finished: no new profiles; ${generated.skippedDuplicates} duplicates and ${generated.skippedInvalid} invalid proposals skipped`);
+        return log(s, "decision", `Candidate cycle finished: no new profiles; ${generated.skippedDuplicates} duplicates, ${generated.skippedPreviouslyRejected} repeatedly rejected and ${generated.skippedInvalid} invalid proposals skipped`);
       }
       let strategyRegistry = s.strategyRegistry;
       for (const candidate of generated.candidates) {
         strategyRegistry = addStrategyCandidate(strategyRegistry, candidate.id, candidate.params, s.now);
       }
       return log({ ...s, strategyRegistry }, "system",
-        `Generated ${generated.candidates.length} bounded candidates; ${generated.skippedDuplicates} duplicates and ${generated.skippedInvalid} invalid proposals skipped. Awaiting historical out-of-sample evaluation.`,
-        { candidateIds: generated.candidates.map((candidate) => candidate.id), skippedDuplicates: generated.skippedDuplicates, skippedInvalid: generated.skippedInvalid });
+        `Generated ${generated.candidates.length} bounded candidates; ${generated.skippedDuplicates} duplicates, ${generated.skippedPreviouslyRejected} repeatedly rejected and ${generated.skippedInvalid} invalid proposals skipped. Awaiting historical out-of-sample evaluation.`,
+        { candidateIds: generated.candidates.map((candidate) => candidate.id), skippedDuplicates: generated.skippedDuplicates, skippedPreviouslyRejected: generated.skippedPreviouslyRejected, skippedInvalid: generated.skippedInvalid });
     } catch (error) {
       return log(s, "error", error instanceof Error ? error.message : "Strategy candidate generation failed");
     }
