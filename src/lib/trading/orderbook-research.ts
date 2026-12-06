@@ -31,6 +31,20 @@ export type OrderBookForwardMetric = {
   directionalHitRatePct: number | null;
 };
 
+export type OrderBookSamplingCoverage = {
+  tickerId: string;
+  snapshots: number;
+  firstTimestamp: number | null;
+  lastTimestamp: number | null;
+  collectionDurationMs: number;
+  medianGapMs: number | null;
+  maxGapMs: number | null;
+  connectedTransitions: number;
+  longGapTransitions: number;
+  connectedTransitionPct: number | null;
+  pressureCounts: Record<OrderBookObservation["pressure"], number>;
+};
+
 function validObservation(value: unknown): value is OrderBookObservation {
   if (!value || typeof value !== "object") return false;
   const item = value as Partial<OrderBookObservation>;
@@ -89,6 +103,53 @@ export function serializeOrderBookHistory(history: readonly OrderBookObservation
     throw new TypeError("Invalid TheTrueTrade order-book research history");
   }
   return JSON.stringify(history);
+}
+
+/**
+ * Measures the actual observation coverage for one contract.
+ * Long gaps are reported separately instead of being mistaken for continuous sampling.
+ */
+export function summarizeOrderBookSamplingCoverage(
+  history: readonly OrderBookObservation[],
+  tickerId: string,
+  maxGapPerStepMs = 30_000,
+): OrderBookSamplingCoverage {
+  if (!Array.isArray(history) || !history.every(validObservation) ||
+      !/^[A-Z0-9]+-PERP$/.test(tickerId) ||
+      !Number.isFinite(maxGapPerStepMs) || maxGapPerStepMs <= 0) {
+    throw new TypeError("Invalid order-book sampling coverage input");
+  }
+  const observations = history
+    .filter((item) => item.tickerId === tickerId)
+    .slice()
+    .sort((a, b) => a.timestamp - b.timestamp)
+    .filter((item, index, items) => index === 0 || item.timestamp !== items[index - 1]!.timestamp);
+  const pressureCounts = { buy_pressure: 0, sell_pressure: 0, balanced: 0 };
+  for (const item of observations) pressureCounts[item.pressure] += 1;
+
+  const gaps = observations.slice(1).map((item, index) => item.timestamp - observations[index]!.timestamp);
+  const connectedTransitions = gaps.filter((gap) => gap <= maxGapPerStepMs).length;
+  const longGapTransitions = gaps.length - connectedTransitions;
+  const sortedGaps = [...gaps].sort((a, b) => a - b);
+  const medianGapMs = sortedGaps.length === 0 ? null : sortedGaps.length % 2
+    ? sortedGaps[(sortedGaps.length - 1) / 2]!
+    : (sortedGaps[sortedGaps.length / 2 - 1]! + sortedGaps[sortedGaps.length / 2]!) / 2;
+
+  return {
+    tickerId,
+    snapshots: observations.length,
+    firstTimestamp: observations[0]?.timestamp ?? null,
+    lastTimestamp: observations[observations.length - 1]?.timestamp ?? null,
+    collectionDurationMs: observations.length > 1
+      ? observations[observations.length - 1]!.timestamp - observations[0]!.timestamp
+      : 0,
+    medianGapMs,
+    maxGapMs: gaps.length ? Math.max(...gaps) : null,
+    connectedTransitions,
+    longGapTransitions,
+    connectedTransitionPct: gaps.length ? connectedTransitions / gaps.length * 100 : null,
+    pressureCounts,
+  };
 }
 
 /**
