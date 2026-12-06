@@ -53,6 +53,19 @@ describe("TheTrueTrade order-book pressure stability", () => {
     expect(result.maxGapMs).toBe(37_000);
   });
 
+  it("ignores duplicate timestamps so repeated snapshots cannot inflate persistence", () => {
+    const result = analyzeOrderBookPressureStability([
+      observation(1_000, "buy_pressure"),
+      observation(1_000, "sell_pressure"),
+      observation(2_000, "buy_pressure"),
+    ], "BTCUSDT-PERP");
+
+    expect(result.snapshots).toBe(2);
+    expect(result.pressureCounts).toEqual({ buy_pressure: 2, sell_pressure: 0, balanced: 0 });
+    expect(result.pressureFlipCount).toBe(0);
+    expect(result.collectionDurationMs).toBe(1_000);
+  });
+
   it("uses only the most recent bounded window", () => {
     const history = Array.from({ length: 8 }, (_, index) =>
       observation((index + 1) * 1_000, index < 4 ? "buy_pressure" : "sell_pressure"));
