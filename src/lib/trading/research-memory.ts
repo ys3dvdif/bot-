@@ -32,7 +32,7 @@ export function summarizeCandidateResearchMemory(
         !Array.isArray(run.outcomes)) throw new TypeError("Invalid archived evaluation run");
     const datasetKey = [run.dataLabel, run.candleCount, run.firstCandleAt, run.lastCandleAt].join("|");
     for (const outcome of run.outcomes) {
-      if (!outcome || typeof outcome.candidateId !== "string" ||
+      if (!outcome || typeof outcome.candidateId !== "string" || outcome.candidateId.trim().length === 0 ||
           typeof outcome.promoted !== "boolean" ||
           !Number.isFinite(outcome.medianReturnImprovementPct) ||
           !Number.isFinite(outcome.worstDrawdownPct) || typeof outcome.reason !== "string") {
