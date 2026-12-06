@@ -238,14 +238,14 @@ function Page() {
         </div>
       </Panel>
       <Panel title="Research memory — repeated candidate evidence">
-        <p className="mb-3 text-xs text-muted-foreground">This view aggregates archived walk-forward outcomes by immutable candidate ID. It remembers prior passes and rejections across the last 30 saved runs in this browser; it does not treat repeated runs on the same dataset as independent evidence.</p>
+        <p className="mb-3 text-xs text-muted-foreground">This view aggregates archived walk-forward outcomes by immutable candidate ID. It remembers prior passes and rejections across the last 30 saved runs in this browser; it counts distinct data windows and policy variants separately; repeating the same dataset and policy does not create independent evidence.</p>
         {researchMemory.length ? (
           <div className="space-y-2">
             {researchMemory.slice(0, 12).map((item) => (
               <div key={item.candidateId} className="rounded-lg border border-border p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm font-semibold">{item.candidateId}</p>
-                  <span className="text-xs text-muted-foreground">{item.evaluations} evaluation{item.evaluations === 1 ? "" : "s"} · {item.distinctDatasets} dataset window{item.distinctDatasets === 1 ? "" : "s"}</span>
+                  <span className="text-xs text-muted-foreground">{item.evaluations} evaluation{item.evaluations === 1 ? "" : "s"} · {item.distinctDatasets} dataset window{item.distinctDatasets === 1 ? "" : "s"} · {item.distinctPolicies} policy variant{item.distinctPolicies === 1 ? "" : "s"}</span>
                 </div>
                 <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-muted-foreground sm:grid-cols-4">
                   <span>Passed: {item.passed}</span>
