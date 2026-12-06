@@ -9,7 +9,7 @@ function evaluation(candidateId: string, promoted: boolean, improvement: number)
     totalTrades: 9, medianReturnImprovementPct: improvement, worstDrawdownPct: 4,
     positiveReturnFolds: 2, worstFoldReturnImprovementPct: -1,
     minimumPositiveReturnFolds: 2, maximumFoldUnderperformancePct: 5,
-    regimesCovered: 2, minimumDistinctRegimes: 2,
+    regimesCovered: 3, minimumDistinctRegimes: 2,
     folds: [1, 2, 3].map((index) => ({
       index, startAt: index * 1000, endAt: index * 2000,
       regime: (["trend_up", "range", "trend_down"] as const)[index - 1]!,
