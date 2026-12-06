@@ -19,13 +19,13 @@ function evaluation(candidateId: string, promoted: boolean, improvement: number)
   };
 }
 
-function run(id: string, createdAt: number, label: string, result: CandidateEvaluation) {
+function run(id: string, createdAt: number, label: string, result: CandidateEvaluation, feePct = 0.04) {
   return summarizeEvaluationRun({
     id, createdAt, dataLabel: label,
     candles: Array.from({ length: 100 }, (_, i) => ({ t: i * 60_000 })),
     baselineProfileId: "baseline-v1", evaluations: [result],
     policy: {
-      initialCapital: 10000, positionPct: 10, leverage: 1, feePct: 0.04,
+      initialCapital: 10000, positionPct: 10, leverage: 1, feePct,
       slippagePct: 0.02, maintenanceMarginPct: 0.5, liquidationFeePct: 0.5,
       folds: 3, testFraction: 0.3, minimumTradesPerFold: 3,
       minimumReturnImprovementPct: 0.1, maximumDrawdownPct: 15,
@@ -39,16 +39,16 @@ describe("candidate research memory", () => {
   it("aggregates repeated evidence and distinguishes datasets", () => {
     const runs = [
       run("r1", 100, "btc.csv", evaluation("candidate-v2", false, -0.4)),
-      run("r2", 200, "btc.csv", evaluation("candidate-v2", true, 0.8)),
+      run("r2", 200, "btc.csv", evaluation("candidate-v2", true, 0.8), 0.05),
       run("r3", 300, "eth.csv", evaluation("candidate-v3", false, -0.2)),
     ];
     const memory = summarizeCandidateResearchMemory(runs);
     expect(memory[0]).toMatchObject({
       candidateId: "candidate-v2", evaluations: 2, passed: 1, rejected: 1,
-      distinctDatasets: 1, latestAt: 200, latestReason: "Passed gates",
+      distinctDatasets: 1, distinctPolicies: 2, latestAt: 200, latestReason: "Passed gates",
       averageReturnImprovementPct: 0.2, worstDrawdownPct: 4,
     });
-    expect(memory[1]).toMatchObject({ candidateId: "candidate-v3", evaluations: 1, distinctDatasets: 1 });
+    expect(memory[1]).toMatchObject({ candidateId: "candidate-v3", evaluations: 1, distinctDatasets: 1, distinctPolicies: 1 });
   });
 
   it("returns an empty memory for no archived evidence", () => {
