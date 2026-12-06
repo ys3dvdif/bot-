@@ -1,8 +1,8 @@
-name: CI
+name: CI # Verify development and main branches
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'verify/**']
   pull_request:
     branches: [main]
 

@@ -2,10 +2,16 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { credentialStatus } from "./exchange.server";
 import { runBacktest } from "./trading/backtest";
+import { runOutOfSampleBacktest, runWalkForwardBacktest } from "./trading/validation";
 import { DEFAULT_STRATEGY, TIMEFRAME_MS, type Timeframe } from "./trading/types";
 import { evaluate } from "./trading/strategy";
 import { analyzeMarketStructure } from "./trading/market-structure";
 import { analyzePriceAction } from "./trading/price-action";
+import { analyzeLiquidityPools } from "./trading/liquidity-pools";
+import { analyzeFibonacci } from "./trading/fibonacci";
+import { analyzeIchimoku } from "./trading/ichimoku";
+import { evaluateConfluence } from "./trading/confluence";
+import { assessCandleFreshness } from "./trading/freshness";
 import { fetchTheTrueTradeContracts, fetchTheTrueTradeOrderBook } from "./trading/thetruetrade";
 import { fetchBinanceUsdMFuturesCandles } from "./trading/binance-futures";
 import { fetchPreferredQuote } from "./trading/quote-source";
@@ -48,6 +54,8 @@ export const runBacktestFn = createServerFn({ method: "POST" })
         leverage: z.number().min(1).max(20),
         feePct: z.number().min(0).max(1),
         slippagePct: z.number().min(0).max(2),
+        maintenanceMarginPct: z.number().min(0).max(19).optional(),
+        liquidationFeePct: z.number().min(0).max(20).optional(),
       })
       .refine((v) => v.to > v.from, "End date must be after start date")
       .parse(d),
@@ -55,13 +63,38 @@ export const runBacktestFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const tf = data.timeframe as Timeframe;
     const candles = await fetchBinanceUsdMFuturesCandles(data.symbol, tf, data.from, data.to);
-    const r = runBacktest(candles, { ...DEFAULT_STRATEGY, ...data.strategy }, data);
+    const strategy = { ...DEFAULT_STRATEGY, ...data.strategy };
+    const simulationConfig = { ...data };
+    const r = runBacktest(candles, strategy, simulationConfig);
+    const outOfSample = runOutOfSampleBacktest(candles, strategy, simulationConfig, 0.7);
+    const trainBars = Math.floor(candles.length * 0.5);
+    const testBars = Math.floor(candles.length * 0.2);
+    const walkForward = runWalkForwardBacktest(candles, strategy, simulationConfig, trainBars, testBars);
     const stride = Math.max(1, Math.floor(r.equity.length / 400));
     return {
       ...r,
       profitFactor: Number.isFinite(r.profitFactor) ? r.profitFactor : null,
       equity: r.equity.filter((_, i) => i % stride === 0),
       trades: r.trades.map((t) => ({ ...t, symbol: data.symbol })),
+      outOfSample: {
+        ...outOfSample,
+        result: {
+          ...outOfSample.result,
+          profitFactor: Number.isFinite(outOfSample.result.profitFactor) ? outOfSample.result.profitFactor : null,
+          trades: outOfSample.result.trades.map((t) => ({ ...t, symbol: data.symbol })),
+        },
+      },
+      walkForward: {
+        ...walkForward,
+        folds: walkForward.folds.map((fold) => ({
+          ...fold,
+          result: {
+            ...fold.result,
+            profitFactor: Number.isFinite(fold.result.profitFactor) ? fold.result.profitFactor : null,
+            trades: fold.result.trades.map((t) => ({ ...t, symbol: data.symbol })),
+          },
+        })),
+      },
       candleCount: candles.length,
       candleSource: "Binance USD-M Futures" as const,
     };
@@ -105,22 +138,50 @@ export const getMultiTimeframeSignal = createServerFn({ method: "POST" })
     const higher = latestPrimary
       ? higherRaw.filter((candle) => candle.t + higherStep <= now && candle.t + higherStep <= latestPrimary.t + primaryStep)
       : [];
-    const signal = evaluate(primary, { ...DEFAULT_STRATEGY, ...data.strategy }, higher);
+    const primaryFreshness = assessCandleFreshness(primary, primaryStep, now);
+    const higherFreshness = assessCandleFreshness(higher, higherStep, now);
+    const baseSignal = evaluate(primary, { ...DEFAULT_STRATEGY, ...data.strategy }, higher);
+    const freshnessBlocked = !primaryFreshness.fresh || !higherFreshness.fresh;
+    const signal = freshnessBlocked ? {
+      ...baseSignal,
+      side: "none" as const,
+      stop: null,
+      takeProfit: null,
+      reasons: [...baseSignal.reasons, "NO_TRADE: primary or higher-timeframe market feed is stale or unavailable"],
+    } : baseSignal;
     const marketStructure = analyzeMarketStructure(primary);
     const priceAction = analyzePriceAction(primary);
+    const liquidityPools = analyzeLiquidityPools(primary);
+    const fibonacci = analyzeFibonacci(primary);
+    const ichimoku = analyzeIchimoku(primary);
+    const confluence = evaluateConfluence({ signal, marketStructure, priceAction, liquidityPools, fibonacci, ichimoku });
+    const decisionSignal = {
+      ...signal,
+      side: confluence.side,
+      score: confluence.score,
+      reasons: [...signal.reasons, ...confluence.reasons],
+      stop: confluence.side === "none" ? null : signal.stop,
+      takeProfit: confluence.side === "none" ? null : signal.takeProfit,
+    };
     return {
       ok: true as const,
       source: "Binance USD-M Futures",
       fetchedAt: now,
+      freshness: { primary: primaryFreshness, higher: higherFreshness },
       symbol: data.symbol,
       timeframe: baseTimeframe,
       higherTimeframe,
       primaryCandleCount: primary.length,
       higherTimeframeCandleCount: higher.length,
-      signal,
+      signal: decisionSignal,
+      baseSignal,
       marketStructure,
       priceAction,
-      noTrade: signal.side === "none",
+      liquidityPools,
+      fibonacci,
+      ichimoku,
+      confluence,
+      noTrade: decisionSignal.side === "none",
     };
   });
 
@@ -217,14 +278,15 @@ export const getBinanceFuturesCandles = createServerFn({ method: "GET" })
   });
 
 
-/** Preferred read-only perpetual quote: TheTrueTrade first, Binance fallback. */
+/** Read-only TheTrueTrade-only top-of-book quote; stale exchange snapshots fail closed. */
 export const getPreferredMarketQuote = createServerFn({ method: "GET" })
   .inputValidator((d) => z.object({
     symbol: z.string().regex(/^[A-Z0-9]{2,20}\/[A-Z0-9]{2,10}$/),
+    side: z.enum(["buy", "sell"]).default("buy"),
   }).parse(d))
   .handler(async ({ data }) => {
     try {
-      return { ok: true as const, quote: await fetchPreferredQuote(data.symbol) };
+      return { ok: true as const, quote: await fetchPreferredQuote(data.symbol, { side: data.side }) };
     } catch (error) {
       return {
         ok: false as const,

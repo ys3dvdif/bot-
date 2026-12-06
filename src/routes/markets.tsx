@@ -26,6 +26,7 @@ function MarketsPage() {
   const fetchBook = useServerFn(getTheTrueTradeOrderBook);
   const fetchPreferredQuote = useServerFn(getPreferredMarketQuote);
   const [selected, setSelected] = useState("");
+  const [quoteSide, setQuoteSide] = useState<"buy" | "sell">("buy");
   const marketsQuery = useQuery({
     queryKey: ["thetruetrade-markets"],
     queryFn: () => fetchMarkets(),
@@ -34,8 +35,8 @@ function MarketsPage() {
   });
   const preferredSymbol = selected ? selected.replace("-PERP", "").replace(/(USDT|USDC|USD)$/, "/$1") : "";
   const preferredQuery = useQuery({
-    queryKey: ["preferred-market-quote", preferredSymbol],
-    queryFn: () => fetchPreferredQuote({ data: { symbol: preferredSymbol } }),
+    queryKey: ["preferred-market-quote", preferredSymbol, quoteSide],
+    queryFn: () => fetchPreferredQuote({ data: { symbol: preferredSymbol, side: quoteSide } }),
     enabled: Boolean(preferredSymbol),
     refetchInterval: 15_000,
     staleTime: 8_000,
@@ -80,7 +81,8 @@ function MarketsPage() {
                   <th className="py-3 pr-4 text-right">Bid</th><th className="py-3 pr-4 text-right">Ask</th>
                   <th className="py-3 pr-4 text-right">24h high</th><th className="py-3 pr-4 text-right">24h low</th>
                   <th className="py-3 pr-4 text-right">Index</th><th className="py-3 pr-4 text-right">Open interest USD</th>
-                  <th className="py-3 pr-4 text-right">Funding</th><th className="py-3 pr-4 text-right">Next funding</th><th className="py-3 text-right">Funding time</th>
+                  <th className="py-3 pr-4 text-right">Funding</th><th className="py-3 pr-4 text-right">Next funding</th><th className="py-3 pr-4 text-right">Funding time</th>
+                  <th className="py-3 pr-4 text-right">Contract type</th><th className="py-3 pr-4 text-right">Product type</th><th className="py-3 text-right">Price currency</th>
                 </tr>
               </thead>
               <tbody>
@@ -98,7 +100,10 @@ function MarketsPage() {
                     <td className="num py-3 pr-4 text-right">{price(market.openInterestUsd)}</td>
                     <td className="num py-3 pr-4 text-right">{market.fundingRate == null ? "—" : `${(market.fundingRate * 100).toFixed(4)}%`}</td>
                     <td className="num py-3 pr-4 text-right">{market.nextFundingRate == null ? "—" : `${(market.nextFundingRate * 100).toFixed(4)}%`}</td>
-                    <td className="num py-3 text-right">{market.nextFundingAt == null ? "—" : new Date(market.nextFundingAt).toLocaleTimeString()}</td>
+                    <td className="num py-3 pr-4 text-right">{market.nextFundingAt == null ? "—" : new Date(market.nextFundingAt).toLocaleTimeString()}</td>
+                    <td className="py-3 pr-4 text-right">{market.contractType ?? "—"}</td>
+                    <td className="py-3 pr-4 text-right">{market.productType ?? "—"}</td>
+                    <td className="py-3 text-right">{market.contractPriceCurrency ?? "—"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -112,21 +117,48 @@ function MarketsPage() {
         )}
       </Panel>
 
+      <Panel title="TheTrueTrade · Contract Risk Limits">
+        <div className="space-y-2 text-sm">
+          <p>
+            TheTrueTrade documents contract-specific risk tiers with position-value bands, maximum leverage, and maintenance-margin rates.
+            These limits are not included in the currently documented public contracts/order-book API response, so this dashboard does not invent or substitute values.
+          </p>
+          <div className="grid gap-2 rounded-md border border-border bg-muted/20 p-3 sm:grid-cols-3">
+            <div><p className="text-xs text-muted-foreground">Maximum leverage</p><p className="font-semibold">Not exposed by public API</p></div>
+            <div><p className="text-xs text-muted-foreground">Maintenance-margin tiers</p><p className="font-semibold">Not exposed by public API</p></div>
+            <div><p className="text-xs text-muted-foreground">Risk-limit position bands</p><p className="font-semibold">Not exposed by public API</p></div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Until TheTrueTrade publishes an authenticated or public endpoint for these values, use its official contract details page as the source of truth.
+            Binance leverage brackets are never treated as TheTrueTrade rules.
+          </p>
+          <a className="text-sm text-primary underline underline-offset-4" href="https://www.thetruetrade.io/ar/web3/docs/contract-specifications" target="_blank" rel="noreferrer">
+            TheTrueTrade official Contract Specifications and Risk Limit guide
+          </a>
+        </div>
+      </Panel>
+
       {selected && (
-        <Panel title={`Preferred Quote · ${selected}`}>
+        <Panel title={`TheTrueTrade Best Top-of-Book · ${selected}`}>
+          <div className="mb-3 flex gap-2">
+            <Button size="sm" variant={quoteSide === "buy" ? "default" : "outline"} onClick={() => setQuoteSide("buy")}>Buy · TheTrueTrade asks</Button>
+            <Button size="sm" variant={quoteSide === "sell" ? "default" : "outline"} onClick={() => setQuoteSide("sell")}>Sell · TheTrueTrade bids</Button>
+          </div>
           {preferredQuery.isLoading ? (
-            <p className="py-4 text-sm text-muted-foreground">Resolving preferred quote…</p>
+            <p className="py-4 text-sm text-muted-foreground">Loading TheTrueTrade order book quote…</p>
           ) : preferredQuery.data?.ok === false ? (
             <p className="py-4 text-sm text-destructive">{preferredQuery.data.error}</p>
           ) : preferredQuery.data?.ok ? (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div><p className="text-xs text-muted-foreground">Selected price</p><p className="num text-lg font-semibold">{price(preferredQuery.data.quote.price)}</p></div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+              <div><p className="text-xs text-muted-foreground">{quoteSide === "buy" ? "Lowest ask" : "Highest bid"}</p><p className="num text-lg font-semibold">{price(preferredQuery.data.quote.price)}</p></div>
+              <div><p className="text-xs text-muted-foreground">Quantity at best price</p><p className="num text-sm font-semibold">{price(preferredQuery.data.quote.availableAmountAtBestPrice)}</p></div>
+              <div><p className="text-xs text-muted-foreground">Quote age</p><p className="num text-sm font-semibold">{preferredQuery.data.quote.ageMs} ms</p></div>
               <div><p className="text-xs text-muted-foreground">Selected source</p><p className="text-sm font-semibold">{preferredQuery.data.quote.source}</p></div>
               <div><p className="text-xs text-muted-foreground">Fetched at</p><p className="text-sm">{new Date(preferredQuery.data.quote.fetchedAt).toLocaleTimeString()}</p></div>
-              <div><p className="text-xs text-muted-foreground">Fallback</p><p className="text-xs">{preferredQuery.data.quote.fallbackReason ?? "Not needed"}</p></div>
+              <div><p className="text-xs text-muted-foreground">Selection</p><p className="text-xs">{preferredQuery.data.quote.selectionRule === "thetruetrade_orderbook_best_level" ? "TheTrueTrade order-book best level" : "—"}</p></div>
             </div>
           ) : null}
-          <p className="mt-3 text-xs text-muted-foreground">Selection rule: TheTrueTrade first when its perpetual last price is valid; Binance USD-M Futures is the fallback. This quote is read-only and is not an order-book, mark-price, or candle substitute.</p>
+          <p className="mt-3 text-xs text-muted-foreground">Source: TheTrueTrade public order book only. Buy uses the lowest ask; sell uses the highest bid. This is a top-of-book reference, not an execution guarantee; fees, slippage, and available depth beyond the displayed levels still matter. Quote is rejected if its exchange timestamp is older than 30 seconds. Read-only; no orders are sent.</p>
         </Panel>
       )}
 
@@ -155,7 +187,7 @@ function MarketsPage() {
 
       <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/20 p-3 text-xs text-muted-foreground">
         <Activity className="mt-0.5 h-4 w-4 shrink-0" />
-        This page only reads public market data. It cannot place, cancel, or modify orders. Preferred quotes use TheTrueTrade first and Binance USD-M Futures as fallback; order-book snapshots remain TheTrueTrade-only. Historical backtests use Binance USD-M Futures candles. The paper dashboard and strategy simulation remain synthetic and are clearly separate from these exchange feeds. Last traded and index prices must not be treated as mark price.
+        This page only reads public market data. It cannot place, cancel, or modify orders. TheTrueTrade is the sole exchange integration target. Historical research modules already present in this repository are separate legacy tooling and are not used as a live quote source or fallback. Order-book snapshots and quote references are TheTrueTrade-only. Contract-specific max leverage and maintenance-margin tiers are not available through the documented public API and are never inferred from Binance. The paper dashboard and strategy simulation remain synthetic and separate from these exchange feeds. Last traded and index prices must not be treated as mark price.
       </div>
       <RiskNotice />
     </div>

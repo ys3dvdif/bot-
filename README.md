@@ -71,6 +71,16 @@ Record the actual results in the commit or pull request. Do not report a check a
 
 No coding environment owns the only copy of the project. If one service runs out of credits or becomes unavailable, continue from this repository in another environment.
 
+## Exchange integration priority: TheTrueTrade first
+
+TheTrueTrade is the sole exchange target for new integration work and the intended execution venue. New market-data, quote, contract, account, risk, and future execution development must use TheTrueTrade only. Its documented CoinGecko-compatible public market-data endpoints are preferred, with the separately documented CoinMarketCap-compatible TheTrueTrade endpoints used only as a same-exchange fallback if the primary public feed is unavailable. Both paths remain read-only. Do not add new Binance integration work or use another exchange as a live-quote fallback.
+
+The currently published TheTrueTrade API guide repository contains only the CoinGecko- and CoinMarketCap-compatible public market-data guides for contract summaries and order-book depth. TheTrueTrade's product documentation separately describes per-contract Contract Specifications and Risk Limit tables (position-value bands, maximum leverage, and maintenance-margin rates), along with isolated/cross margin, positions, and Mark-Price-based liquidation. Those UI guides establish that the information exists in the trading product, but do not establish API routes or authentication/signature contracts for retrieving it. The Markets page therefore labels leverage and maintenance-margin tiers as unavailable from the documented public API and links to the official contract guide. Do not invent endpoints, scrape undocumented private routes, reuse Binance margin tiers for TheTrueTrade, or claim account connectivity until TheTrueTrade publishes or supplies the relevant API specification.
+
+All next exchange integration work must stay exclusively on TheTrueTrade and prioritize obtaining and validating its official authenticated API contract for: account balances, contract specifications and per-contract maximum leverage, maintenance-margin tiers/cumulative deductions, mark price and historical candles, positions, order placement/amend/cancel, and TP/SL. Each capability must have documented request/response schemas, authentication rules, rate limits, and test fixtures before implementation. Keep order and account actions disabled until the API contract and separate user approval are in place.
+
+Legacy Binance historical-research and backtest modules remain in the repository for existing offline research only; they are not part of new exchange-integration work, are not a quote fallback, and must never be used to authorize a TheTrueTrade order. All new exchange work remains TheTrueTrade-only.
+
 ## Market-data source boundaries
 
 - TheTrueTrade public integration currently supplies contract summaries and order-book snapshots.
@@ -81,6 +91,69 @@ No coding environment owns the only copy of the project. If one service runs out
 
 ### Preferred perpetual quote source
 
-The read-only quote resolver prefers a valid TheTrueTrade perpetual contract price and falls back to Binance USD-M Futures when the contract is missing or TheTrueTrade is unavailable. It returns the selected source and fallback reason. Quotes from different exchanges are never blended. This quote resolver is exposed as a server function; the existing paper dashboard remains explicitly simulated until a separately validated live-data integration is approved.
+The read-only quote resolver uses TheTrueTrade only. It selects the lowest ask for buy references and highest bid for sell references, verifies the contract is listed, and rejects exchange snapshots older than 30 seconds. The TheTrueTrade adapter may use its separately documented CoinMarketCap-compatible feed only as a same-exchange fallback for its CoinGecko-compatible public feed. No other exchange is queried or substituted. The existing paper dashboard remains explicitly simulated; public market data does not enable live execution.
 
 Backtests use historical Binance USD-M Futures OHLCV candles, not synthetic paper candles. TheTrueTrade public endpoints currently provide contract summaries and order-book snapshots; they are not treated as a historical candle source.
+
+### Backtest validation methodology
+
+The backtest page reports three separate views: the full historical simulation, a chronological 70/30 holdout, and rolling walk-forward folds. In the holdout, the first 70% of candles are indicator warmup/history only and entries are blocked until the final 30% begins. Walk-forward uses fixed strategy parameters with a rolling 50%-history / 20%-test window; it does not optimize parameters or train a machine-learning model. Each fold starts from the configured initial capital, so fold returns are reported independently and are not compounded. Insufficient history fails closed rather than presenting misleading validation metrics. These are historical simulations, not evidence of future profitability.
+
+### Futures funding and liquidation assumptions in backtests
+
+
+### Historical futures funding and liquidation inputs
+
+
+The liquidation threshold remains an explicit approximation based on the configured maintenance-margin percentage and leverage. It does not reproduce Binance's symbol/position notional brackets, exact maintenance tiers, margin mode, insurance-fund execution, or account-specific liquidation fee. Mark-price OHLC also cannot reconstruct the exact order of intrabar events. The UI discloses these limitations; do not treat this as an exchange-exact liquidation simulator.
+
+
+### Trade-level P&L reporting
+
+Backtest results separate reconstructed gross P&L from net closed-trade P&L and report recorded fees, net funding, average winning and losing trade, expectancy per trade, best/worst trade, and average holding time. Gross P&L is reconstructed by adding recorded fees and funding back to each trade's net P&L; execution slippage remains reflected in simulated fill prices. These metrics describe the simulated closed trades and do not imply future performance.
+
+
+### Account-specific maintenance-margin brackets
+
+
+
+### Top-of-book quote selection
+
+The quote resolver is restricted to TheTrueTrade: buys select its lowest ask and sells select its highest bid. It does not compare venues, switch exchanges, or place orders. This is a read-only top-of-book reference, not a depth-, fee-, or slippage-adjusted execution guarantee.
+
+
+### Conservative self-adaptation in the paper bot
+
+The automatic paper bot includes an explainable performance-feedback filter. It reviews up to the 20 most recent closed paper trades and requires at least eight observations before changing its signal threshold. Four consecutive realized losses raise the minimum signal score by 10 points; negative rolling expectancy or a win rate below 40% raises it by 5 points. The protective threshold is capped at 85 and never falls below the user's configured baseline. With insufficient history, the configured strategy is used unchanged. The decision and sample statistics are recorded in the bot log.
+
+This is deliberately bounded adaptation, not a claim of autonomous intelligence or guaranteed improvement. It does not rewrite code, tune dozens of parameters against the same historical sample, increase leverage, relax risk limits, or authorize live orders. Positive results do not automatically loosen the user's configured threshold. Any future model training must use time-separated validation, out-of-sample tests, versioned models, and a paper-only promotion gate before it can affect decisions.
+
+### Paper risk controls
+
+Manual and automatic paper orders pass through the same deterministic risk engine. The engine enforces both a maximum position notional and a configurable maximum planned loss at the protective stop, expressed as a percentage of account equity. Automatic paper sizing uses that same per-trade risk budget and rounds quantity down when a contract quantity step is known. The daily-loss baseline rolls at UTC midnight on the first observed tick of the new day. The Risk Controls page exposes these limits and an emergency stop that halts the paper bot, clears pending proposals, closes simulated positions, and blocks new orders until reset. These controls govern the local paper simulator only; they do not establish TheTrueTrade account or order connectivity.
+
+### TheTrueTrade-only quote policy
+
+The Markets page resolves buy references from the lowest ask and sell references from the highest bid in TheTrueTrade's own documented public order book. It first verifies that the perpetual contract is listed, then reads its TheTrueTrade order book; unavailable or stale TheTrueTrade data fails closed. No other exchange is queried or substituted for this quote. The value is a top-of-book reference only, not a guarantee of execution after depth, fees, and slippage.
+
+
+The quote resolver also enforces a stricter 30-second maximum age for a quote used as an execution reference (the general order-book display has its own broader stale-data guard). It returns the exchange-provided timestamp and quantity available at the selected best price. The UI labels this as a reference only; it does not imply a guaranteed fill or place orders.
+
+
+### Closed-candle market-regime intelligence
+
+The signal engine now classifies the supplied closed-candle history as an uptrend, downtrend, range, high-volatility regime, or insufficient data. It uses normalized ATR, fast/slow EMA separation, and the slow EMA's recent slope; it does not inspect future candles or mutate market history. The current trend-following signal path blocks entries when normalized ATR reaches 2.5%, requires 10 additional score points in a range, and fails closed when the regime cannot be measured. The thresholds are conservative initial heuristics, not learned constants or proof of profitability; they must be assessed on time-separated out-of-sample data before tuning.
+
+**Important data boundary:** the current paper simulator still generates synthetic candles. TheTrueTrade's documented public market endpoints provide contract listings and order books, not the historical OHLCV stream needed to run this strategy as a genuine live-data learning system. Therefore regime detection and adaptive feedback are currently tested on supplied/simulated candle and paper-trade histories; do not label those results as TheTrueTrade live-market learning. Live execution remains disabled.
+
+
+### Walk-forward strategy candidate evaluation
+
+The research engine now compares a proposed parameter profile against the current baseline across multiple chronological out-of-sample windows. Each fold uses only candles available up to that fold's end, prevents new entries before its test-window start, and reports baseline-versus-candidate return, drawdown, expectancy and trade count. A candidate is not promoted unless every fold meets the minimum trade count, its worst out-of-sample drawdown stays under the configured ceiling, and median return improvement plus average expectancy both beat the baseline. This is a deterministic evaluation/promotion gate, not an automatic parameter optimizer; passing it only makes a candidate eligible for a separate paper-only trial. It does not change the active strategy or enable live trading.
+
+
+### Versioned strategy registry and paper-trial rollback
+
+Strategy parameter candidates are now stored as versioned, immutable snapshots with a parent version and monotonically increasing version number. A passing walk-forward evaluation changes a candidate to `eligible` only; it does not activate the profile. Starting a paper trial is a separate explicit action. During a trial, rolling paper observations can trigger automatic rollback to the previous known-good profile when the minimum trade sample is met and either expectancy is non-positive or the configured drawdown ceiling is breached. A trial can also be explicitly completed after review.
+
+The registry serializes with a schema version and rejects corrupt, unsupported, or internally inconsistent persisted state. It manages strategy parameters only: risk settings, leverage limits, order permissions and live-execution state are outside its control and are never relaxed by candidate promotion. The registry is now connected to the paper trading provider: strategy profiles are restored from browser local storage, manual parameter edits create a new immutable version, and paper-trial lifecycle actions are exposed through the trading context. Trial observations are accepted through an explicit provider action; automatic derivation of rolling expectancy and drawdown from every closed paper trade, plus the dashboard controls, remain follow-up integration work. Browser-local persistence is not cloud synchronization. Current simulated paper results must not be described as live TheTrueTrade learning.

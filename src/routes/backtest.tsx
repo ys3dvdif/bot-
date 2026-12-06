@@ -42,6 +42,8 @@ type BacktestInput = {
   leverage: number;
   feePct: number;
   slippagePct: number;
+  maintenanceMarginPct: number;
+  liquidationFeePct: number;
 };
 
 function localDateInput(date: Date) {
@@ -69,6 +71,8 @@ function Page() {
   const [leverage, setLeverage] = useState("1");
   const [feePct, setFeePct] = useState("0.04");
   const [slippagePct, setSlippagePct] = useState("0.02");
+  const [maintenanceMarginPct, setMaintenanceMarginPct] = useState("0.5");
+  const [liquidationFeePct, setLiquidationFeePct] = useState("0.5");
   const [validationError, setValidationError] = useState("");
 
   const mutation = useMutation({
@@ -94,6 +98,8 @@ function Page() {
       leverage: Number(leverage),
       feePct: Number(feePct),
       slippagePct: Number(slippagePct),
+      maintenanceMarginPct: Number(maintenanceMarginPct),
+      liquidationFeePct: Number(liquidationFeePct),
     };
 
     if (!Number.isFinite(from) || !Number.isFinite(to) || from >= to) {
@@ -123,6 +129,12 @@ function Page() {
     }
     if (numeric.feePct < 0 || numeric.feePct > 1 || numeric.slippagePct < 0 || numeric.slippagePct > 2) {
       setValidationError("Fee must be 0–1% and slippage must be 0–2% per fill.");
+      return;
+    }
+
+    if (numeric.maintenanceMarginPct < 0 ||
+      numeric.maintenanceMarginPct >= 100 / numeric.leverage || numeric.liquidationFeePct < 0 || numeric.liquidationFeePct > 20) {
+      setValidationError("Maintenance margin must be below initial margin; liquidation fee must be 0–20%.");
       return;
     }
 
@@ -194,6 +206,14 @@ function Page() {
             <span className="text-muted-foreground">Slippage per fill (%)</span>
             <Input type="number" min="0" max="2" step="0.01" value={slippagePct} onChange={(event) => setSlippagePct(event.target.value)} />
           </label>
+          <label className="space-y-1.5 text-sm">
+            <span className="text-muted-foreground">Maintenance margin assumption (%)</span>
+            <Input type="number" min="0" max="19" step="0.1" value={maintenanceMarginPct} onChange={(event) => setMaintenanceMarginPct(event.target.value)} />
+          </label>
+          <label className="space-y-1.5 text-sm">
+            <span className="text-muted-foreground">Liquidation fee assumption (%)</span>
+            <Input type="number" min="0" max="20" step="0.01" value={liquidationFeePct} onChange={(event) => setLiquidationFeePct(event.target.value)} />
+          </label>
         </div>
 
         {validationError && (
@@ -216,7 +236,7 @@ function Page() {
 
       {mutation.isPending && (
         <Panel title="Running simulation">
-          <p className="text-sm text-muted-foreground">Fetching historical candles, validating OHLCV data, then simulating entries, stops, targets, fees and slippage. No orders are sent.</p>
+          <p className="text-sm text-muted-foreground">Fetching historical candles for offline research and simulating entries, stops, targets and costs. No orders are sent.</p>
         </Panel>
       )}
 
@@ -230,6 +250,8 @@ function Page() {
               <Metric label="Win rate" value={`${result.winRatePct.toFixed(1)}%`} />
               <Metric label="Profit factor" value={result.profitFactor == null ? "N/A" : result.profitFactor.toFixed(2)} />
               <Metric label="Closed trades" value={String(result.trades.length)} />
+              <Metric label="Net funding paid" value={money(result.fundingPaid)} positive={result.fundingPaid <= 0} />
+              <Metric label="Liquidations" value={String(result.liquidationCount)} positive={result.liquidationCount === 0} />
               <Metric label="Candles tested" value={result.candleCount.toLocaleString()} />
               <Metric label="Initial capital" value={money(numericSafe(capital, 10_000))} />
             </div>
@@ -239,7 +261,68 @@ function Page() {
               <span>Slippage: {slippagePct}% per fill</span>
               <span>Position cap: {positionPct}%</span>
               <span>Leverage: {leverage}x</span>
+              <span>Maintenance: {`${maintenanceMarginPct}% (manual assumption)`}</span>
+              <span>Liquidation fee: {liquidationFeePct}% (assumed)</span>
             </div>
+          </Panel>
+
+          <Panel title="Trade P&L breakdown">
+            <p className="mb-3 text-xs text-muted-foreground">Trade-level accounting derived from closed positions. Gross P&L is reconstructed before recorded fees and funding; net P&L includes both.</p>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <Metric label="Gross P&L" value={money(result.performance.grossPnl)} positive={result.performance.grossPnl >= 0} />
+              <Metric label="Net P&L" value={money(result.performance.netPnl)} positive={result.performance.netPnl >= 0} />
+              <Metric label="Fees paid" value={money(result.performance.feesPaid)} positive={false} />
+              <Metric label="Expectancy / trade" value={money(result.performance.expectancy)} positive={result.performance.expectancy >= 0} />
+              <Metric label="Average winning trade" value={money(result.performance.averageWin)} positive={result.performance.averageWin >= 0} />
+              <Metric label="Average losing trade" value={money(result.performance.averageLoss)} positive={false} />
+              <Metric label="Best trade" value={money(result.performance.bestTrade)} positive={result.performance.bestTrade >= 0} />
+              <Metric label="Worst trade" value={money(result.performance.worstTrade)} positive={false} />
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">Average holding time: {(result.performance.averageHoldingMs / 3_600_000).toFixed(2)} hours · Net P&L is the sum of closed-trade results and should reconcile with final equity less initial capital, subject to any unclosed/unrealized state at a measurement boundary.</p>
+          </Panel>
+
+          <Panel title="Out-of-sample holdout · 70/30">
+            <p className="mb-3 text-xs text-muted-foreground">
+              The first 70% of candles are indicator/training history only. New positions are blocked until the final 30% begins; no random shuffling is used.
+            </p>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <Metric label="OOS return" value={pct(result.outOfSample.result.totalReturnPct)} positive={result.outOfSample.result.totalReturnPct >= 0} />
+              <Metric label="OOS max drawdown" value={`${result.outOfSample.result.maxDrawdownPct.toFixed(2)}%`} positive={false} />
+              <Metric label="OOS win rate" value={`${result.outOfSample.result.winRatePct.toFixed(1)}%`} />
+              <Metric label="OOS trades" value={String(result.outOfSample.result.trades.length)} />
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">
+              Split: {result.outOfSample.trainingCandles.toLocaleString()} history candles / {result.outOfSample.testCandles.toLocaleString()} unseen test candles · Boundary: {new Date(result.outOfSample.splitAt).toLocaleString()}
+            </p>
+          </Panel>
+
+          <Panel title="Walk-forward validation · rolling windows">
+            <p className="mb-3 text-xs text-muted-foreground">
+              Fixed strategy parameters are tested on successive unseen windows. This is not parameter optimization or model training.
+            </p>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <Metric label="Completed folds" value={String(result.walkForward.folds.length)} />
+              <Metric label="Average fold return" value={pct(result.walkForward.averageReturnPct)} positive={result.walkForward.averageReturnPct >= 0} />
+              <Metric label="Average max drawdown" value={`${result.walkForward.averageMaxDrawdownPct.toFixed(2)}%`} positive={false} />
+              <Metric label="Profitable folds" value={`${result.walkForward.profitableFolds}/${result.walkForward.folds.length}`} />
+            </div>
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full min-w-[520px] text-sm">
+                <thead><tr className="border-b border-border text-left text-xs text-muted-foreground">
+                  <th className="py-2 pr-3">Fold</th><th className="py-2 pr-3">Test start</th><th className="py-2 pr-3">Return</th><th className="py-2 pr-3">Max DD</th><th className="py-2">Trades</th>
+                </tr></thead>
+                <tbody>{result.walkForward.folds.map((fold) => (
+                  <tr key={fold.index} className="border-b border-border/60">
+                    <td className="py-2 pr-3">{fold.index}</td>
+                    <td className="py-2 pr-3">{new Date(fold.testStart).toLocaleDateString()}</td>
+                    <td className={`py-2 pr-3 num ${fold.result.totalReturnPct >= 0 ? "text-profit" : "text-loss"}`}>{pct(fold.result.totalReturnPct)}</td>
+                    <td className="py-2 pr-3 num">{fold.result.maxDrawdownPct.toFixed(2)}%</td>
+                    <td className="py-2 num">{fold.result.trades.length}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">Each fold starts with the configured initial capital. Returns are not compounded across folds. The training window is 50% and each test window is 20% of the downloaded history.</p>
           </Panel>
 
           <Panel title="Equity curve">
@@ -271,7 +354,7 @@ function Page() {
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[760px] text-sm">
                   <thead><tr className="border-b border-border text-left text-xs text-muted-foreground">
-                    <th className="py-2 pr-3">Side</th><th className="py-2 pr-3">Quantity</th><th className="py-2 pr-3">Entry</th><th className="py-2 pr-3">Exit</th><th className="py-2 pr-3">P&amp;L</th><th className="py-2 pr-3">Fees</th><th className="py-2 pr-3">Opened</th><th className="py-2">Exit reason</th>
+                    <th className="py-2 pr-3">Side</th><th className="py-2 pr-3">Quantity</th><th className="py-2 pr-3">Entry</th><th className="py-2 pr-3">Exit</th><th className="py-2 pr-3">P&amp;L</th><th className="py-2 pr-3">Fees</th><th className="py-2 pr-3">Funding</th><th className="py-2 pr-3">Opened</th><th className="py-2">Exit reason</th>
                   </tr></thead>
                   <tbody>{result.trades.map((trade) => (
                     <tr key={trade.id} className="border-b border-border/60">
@@ -281,6 +364,7 @@ function Page() {
                       <td className="num py-2 pr-3">{money(trade.exit)}</td>
                       <td className={`num py-2 pr-3 font-medium ${trade.pnl >= 0 ? "text-profit" : "text-loss"}`}>{money(trade.pnl)}</td>
                       <td className="num py-2 pr-3">{money(trade.fees)}</td>
+                      <td className="num py-2 pr-3">{money(trade.fundingPaid ?? 0)}</td>
                       <td className="py-2 pr-3">{new Date(trade.openedAt).toLocaleString()}</td>
                       <td className="py-2">{trade.reason}</td>
                     </tr>
@@ -294,7 +378,6 @@ function Page() {
 
       <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/20 p-3 text-xs text-muted-foreground">
         {result && result.totalReturnPct >= 0 ? <TrendingUp className="mt-0.5 h-4 w-4 shrink-0" /> : <TrendingDown className="mt-0.5 h-4 w-4 shrink-0" />}
-        Backtests are sensitive to data quality, fees, slippage and assumptions. Intrabar stop/target collisions are resolved conservatively (stop first). Historical results do not predict future results. The strategy is deterministic and is not a machine-learning predictor.
       </div>
       <RiskNotice />
     </div>

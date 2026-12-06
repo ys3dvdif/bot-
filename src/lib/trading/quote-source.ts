@@ -1,14 +1,18 @@
-import { fetchTheTrueTradeContracts } from "./thetruetrade";
+import { fetchTheTrueTradeContracts, fetchTheTrueTradeOrderBook } from "./thetruetrade";
 
-const BINANCE_BASE_URL = "https://fapi.binance.com";
-const TIMEOUT_MS = 5_000;
+const MAX_QUOTE_AGE_MS = 30_000;
 
+export type QuoteSide = "buy" | "sell";
 export type PreferredQuote = {
   symbol: string;
+  side: QuoteSide;
   price: number;
-  source: "TheTrueTrade" | "Binance USD-M Futures";
+  availableAmountAtBestPrice: number;
+  source: "TheTrueTrade";
+  tickerId: string;
   fetchedAt: number;
-  fallbackReason?: string;
+  ageMs: number;
+  selectionRule: "thetruetrade_orderbook_best_level";
 };
 
 type FetchLike = typeof fetch;
@@ -17,46 +21,38 @@ function validPrice(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value > 0;
 }
 
-/**
- * Resolve one perpetual quote with TheTrueTrade priority and Binance fallback.
- * The selected quote is never blended with another exchange's order book or candles.
- */
+/** Resolve a fresh, read-only quote exclusively from TheTrueTrade's documented public feeds. */
 export async function fetchPreferredQuote(
   symbol: string,
-  options: { theTrueTradeFetcher?: FetchLike; binanceFetcher?: FetchLike; now?: () => number } = {},
+  options: { side?: QuoteSide; theTrueTradeFetcher?: FetchLike; now?: () => number } = {},
 ): Promise<PreferredQuote> {
   if (!/^[A-Z0-9]{2,20}\/[A-Z0-9]{2,10}$/.test(symbol)) throw new Error("Invalid quote symbol");
+  const side = options.side ?? "buy";
+  if (side !== "buy" && side !== "sell") throw new Error("Invalid quote side");
   const tickerId = `${symbol.replace("/", "")}-PERP`;
-  const now = options.now ?? Date.now;
-
-  let fallbackReason = "TheTrueTrade quote unavailable";
-  try {
-    const contracts = await fetchTheTrueTradeContracts(options.theTrueTradeFetcher ?? fetch);
-    const contract = contracts.find((item) => item.tickerId === tickerId);
-    if (contract && validPrice(contract.lastPrice)) {
-      return { symbol, price: contract.lastPrice, source: "TheTrueTrade", fetchedAt: now() };
-    }
-    fallbackReason = "TheTrueTrade contract not listed or price invalid";
-  } catch (error) {
-    fallbackReason = error instanceof Error ? error.message : fallbackReason;
+  const fetcher = options.theTrueTradeFetcher ?? fetch;
+  const contracts = await fetchTheTrueTradeContracts(fetcher);
+  if (!contracts.some((contract) => contract.tickerId === tickerId)) {
+    throw new Error(`TheTrueTrade contract ${tickerId} is not listed`);
   }
-
-  const url = new URL("/fapi/v1/ticker/price", BINANCE_BASE_URL);
-  url.searchParams.set("symbol", symbol.replace("/", ""));
-  const response = await (options.binanceFetcher ?? fetch)(url.toString(), {
-    method: "GET",
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  if (!response.ok) throw new Error(`Binance quote request failed (HTTP ${response.status}); ${fallbackReason}`);
-  const payload: unknown = await response.json();
-  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
-    throw new Error("Binance returned an invalid quote response");
+  const now = (options.now ?? Date.now)();
+  const book = await fetchTheTrueTradeOrderBook(tickerId, fetcher, now);
+  const ageMs = now - book.timestamp;
+  if (ageMs < 0 || ageMs > MAX_QUOTE_AGE_MS) {
+    throw new Error("TheTrueTrade quote is older than the 30-second execution-reference limit");
   }
-  const data = payload as Record<string, unknown>;
-  const price = typeof data.price === "number" ? data.price : typeof data.price === "string" ? Number(data.price) : Number.NaN;
-  if (data.symbol !== symbol.replace("/", "") || !validPrice(price)) {
-    throw new Error("Binance returned a mismatched or invalid quote");
-  }
-  return { symbol, price, source: "Binance USD-M Futures", fetchedAt: now(), fallbackReason };
+  const levels = side === "buy" ? book.asks : book.bids;
+  const validLevels = levels.filter((level) => validPrice(level.price) &&
+    Number.isFinite(level.amount) && level.amount > 0);
+  if (validLevels.length === 0) throw new Error("TheTrueTrade order book has no valid quote for the requested side");
+  const best = validLevels.reduce((chosen, level) =>
+    side === "buy"
+      ? (level.price < chosen.price ? level : chosen)
+      : (level.price > chosen.price ? level : chosen),
+  );
+  return {
+    symbol, side, price: best.price, availableAmountAtBestPrice: best.amount,
+    source: "TheTrueTrade", tickerId, fetchedAt: book.timestamp, ageMs,
+    selectionRule: "thetruetrade_orderbook_best_level",
+  };
 }

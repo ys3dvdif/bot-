@@ -1,44 +1,72 @@
 import { describe, expect, it } from "vitest";
 import { fetchPreferredQuote } from "./quote-source";
 
-const response = (payload: unknown, status = 200) => new Response(JSON.stringify(payload), { status });
+const NOW = 1_800_000_000_000;
+const response = (payload: unknown, status = 200) =>
+  new Response(JSON.stringify(payload), { status });
+const contracts = () => response([{
+  ticker_id: "BTCUSDT-PERP", base_currency: "BTC", target_currency: "USDT",
+  last_price: "10", bid: "9.97", ask: "9.99",
+}]);
+const book = (bids = [["9.97", "2"], ["9.96", "4"]], asks = [["9.99", "3"], ["10.01", "1"]], timestamp = NOW) =>
+  response({ ticker_id: "BTCUSDT-PERP", timestamp, bids, asks });
 
-describe("preferred market quote", () => {
-  it("prefers a valid TheTrueTrade perpetual quote", async () => {
+describe("TheTrueTrade-only top-of-book quote", () => {
+  it("uses the lowest ask and exposes available quantity and exchange timestamp for a buy", async () => {
+    const fetcher = async (input: RequestInfo | URL) =>
+      String(input).endsWith("/contracts") ? contracts() : book();
     const quote = await fetchPreferredQuote("BTC/USDT", {
-      theTrueTradeFetcher: async () => response([{ ticker_id: "BTCUSDT-PERP", base_currency: "BTC", target_currency: "USDT", last_price: "9.98" }]),
-      binanceFetcher: async () => { throw new Error("Binance should not be called"); },
-      now: () => 123,
+      side: "buy", theTrueTradeFetcher: fetcher, now: () => NOW + 500,
     });
-    expect(quote).toMatchObject({ price: 9.98, source: "TheTrueTrade", fetchedAt: 123 });
+    expect(quote).toMatchObject({
+      side: "buy", price: 9.99, availableAmountAtBestPrice: 3,
+      source: "TheTrueTrade", tickerId: "BTCUSDT-PERP",
+      fetchedAt: NOW, ageMs: 500,
+      selectionRule: "thetruetrade_orderbook_best_level",
+    });
   });
 
-  it("falls back to Binance when TheTrueTrade does not list the contract", async () => {
+  it("uses the highest bid for a sell", async () => {
+    const fetcher = async (input: RequestInfo | URL) =>
+      String(input).endsWith("/contracts") ? contracts() : book();
     const quote = await fetchPreferredQuote("BTC/USDT", {
-      theTrueTradeFetcher: async () => response([]),
-      binanceFetcher: async (url) => {
-        expect(url).toContain("symbol=BTCUSDT");
-        return response({ symbol: "BTCUSDT", price: "10" });
-      },
-      now: () => 456,
+      side: "sell", theTrueTradeFetcher: fetcher, now: () => NOW,
     });
-    expect(quote).toMatchObject({ price: 10, source: "Binance USD-M Futures", fetchedAt: 456 });
-    expect(quote.fallbackReason).toContain("not listed");
+    expect(quote).toMatchObject({
+      side: "sell", price: 9.97, availableAmountAtBestPrice: 2,
+      source: "TheTrueTrade", fetchedAt: NOW,
+    });
   });
 
-  it("falls back to Binance when TheTrueTrade is unavailable", async () => {
-    const quote = await fetchPreferredQuote("ETH/USDT", {
-      theTrueTradeFetcher: async () => new Response("unavailable", { status: 503 }),
-      binanceFetcher: async () => response({ symbol: "ETHUSDT", price: "2500" }),
-    });
-    expect(quote).toMatchObject({ price: 2500, source: "Binance USD-M Futures" });
-  });
-
-  it("rejects invalid symbols and mismatched Binance responses", async () => {
-    await expect(fetchPreferredQuote("BTCUSDT")).rejects.toThrow("Invalid quote symbol");
+  it("fails closed when the contract is not listed", async () => {
     await expect(fetchPreferredQuote("BTC/USDT", {
-      theTrueTradeFetcher: async () => response([]),
-      binanceFetcher: async () => response({ symbol: "ETHUSDT", price: "10" }),
-    })).rejects.toThrow("mismatched or invalid");
+      theTrueTradeFetcher: async () => response([]), now: () => NOW,
+    })).rejects.toThrow("not listed");
+  });
+
+  it("fails closed when TheTrueTrade market data is unavailable", async () => {
+    await expect(fetchPreferredQuote("BTC/USDT", {
+      theTrueTradeFetcher: async () => new Response("unavailable", { status: 503 }),
+      now: () => NOW,
+    })).rejects.toThrow("temporarily unavailable");
+  });
+
+  it("rejects a quote older than 30 seconds", async () => {
+    const fetcher = async (input: RequestInfo | URL) =>
+      String(input).endsWith("/contracts") ? contracts() : book(undefined, undefined, NOW - 30_001);
+    await expect(fetchPreferredQuote("BTC/USDT", {
+      theTrueTradeFetcher: fetcher, now: () => NOW,
+    })).rejects.toThrow("30-second");
+  });
+
+  it("rejects unsupported quote sides before making network requests", async () => {
+    const fetcher = async () => { throw new Error("fetch must not be called"); };
+    await expect(fetchPreferredQuote("BTC/USDT", {
+      side: "hold" as "buy", theTrueTradeFetcher: fetcher, now: () => NOW,
+    })).rejects.toThrow("Invalid quote side");
+  });
+
+  it("rejects invalid symbols", async () => {
+    await expect(fetchPreferredQuote("BTCUSDT")).rejects.toThrow("Invalid quote symbol");
   });
 });

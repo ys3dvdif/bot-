@@ -153,6 +153,51 @@ function Page() {
             </div>
             <p className="mt-3 text-xs text-muted-foreground">Source: {result.source} · Fetched {new Date(result.fetchedAt).toLocaleString()} · The signal is not an execution instruction.</p>
           </Panel>
+          <Panel title="Market Data Freshness">
+            <div className="grid gap-3 md:grid-cols-2">
+              {(["primary", "higher"] as const).map((feed) => {
+                const item = result.freshness[feed];
+                return (
+                  <div key={feed} className="rounded-lg border border-border p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-semibold">{feed === "primary" ? "Primary timeframe" : "Higher timeframe"}</p>
+                      <span className={`text-xs font-semibold ${item.fresh ? "text-profit" : "text-loss"}`}>{item.fresh ? "FRESH" : "STALE / UNAVAILABLE"}</span>
+                    </div>
+                    <p className="mt-2 text-xs text-muted-foreground">{item.latestCloseAt == null ? "No closed candle timestamp" : `Last close: ${new Date(item.latestCloseAt).toLocaleString()}`}</p>
+                    <p className="text-xs text-muted-foreground">{item.ageMs == null ? "Age unavailable" : `Age: ${Math.round(item.ageMs / 1000)} seconds · Limit: ${Math.round(item.maxAgeMs / 1000)} seconds`}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{item.explanation}</p>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">A stale or unavailable feed blocks the final decision. Freshness is checked against the last fully closed candle, not the server fetch time alone.</p>
+          </Panel>
+          <Panel title="Confluence Decision Engine">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <Metric label="Combined directional score" value={`${result.confluence.score}/100`} />
+              <Metric label="Supporting components" value={String(result.confluence.agreementCount)} />
+              <Metric label="Opposing components" value={String(result.confluence.conflictCount)} />
+              <Metric label="Base strategy score" value={`${result.baseSignal.score}/100`} />
+            </div>
+            <div className="mt-3 space-y-2">
+              {result.confluence.components.map((component) => (
+                <div key={component.name} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
+                  <div>
+                    <p className="text-sm font-medium">{component.name}</p>
+                    <p className="text-xs text-muted-foreground">{component.note}</p>
+                  </div>
+                  <span className={`text-xs font-semibold ${component.direction === "bullish" ? "text-profit" : component.direction === "bearish" ? "text-loss" : "text-muted-foreground"}`}>{component.direction.toUpperCase()}</span>
+                </div>
+              ))}
+            </div>
+            <div className="mt-3 rounded-lg border border-border bg-muted/20 p-3">
+              <p className="text-sm font-semibold">{result.noTrade ? "NO TRADE · Confluence gate blocked entry" : "Confluence gate passed"}</p>
+              <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
+                {result.confluence.reasons.map((reason, index) => <li key={index}>• {reason}</li>)}
+              </ul>
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">{result.confluence.explanation}</p>
+          </Panel>
           <Panel title="Market Structure · BOS / CHoCH / Liquidity">
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <Metric label="Structure bias" value={result.marketStructure.bias.toUpperCase()} />
@@ -189,6 +234,55 @@ function Page() {
               </div>
             </div>
             <p className="mt-3 text-xs text-muted-foreground">{result.priceAction.explanation} Full candle ranges define order blocks; FVGs are marked filled once price trades through the far boundary.</p>
+          </Panel>
+          <Panel title="Liquidity Pools · Equal Highs / Lows">
+            <div className="grid gap-3 md:grid-cols-2">
+              <div className="rounded-lg border border-border bg-muted/20 p-3">
+                <h3 className="mb-2 text-sm font-semibold">Buy-side liquidity · above highs</h3>
+                {result.liquidityPools.buySide.length ? result.liquidityPools.buySide.map((pool, index) => (
+                  <div key={index} className="border-t border-border py-2 first:border-0">
+                    <p className="text-sm font-semibold">{formatPrice(pool.level)} · {pool.touches} touches</p>
+                    <p className="text-xs text-muted-foreground">{pool.swept ? "Swept" : "Not swept"} · Last pivot {new Date(pool.lastSeenAt).toLocaleString()}</p>
+                  </div>
+                )) : <p className="text-sm text-muted-foreground">No confirmed equal-high cluster.</p>}
+              </div>
+              <div className="rounded-lg border border-border bg-muted/20 p-3">
+                <h3 className="mb-2 text-sm font-semibold">Sell-side liquidity · below lows</h3>
+                {result.liquidityPools.sellSide.length ? result.liquidityPools.sellSide.map((pool, index) => (
+                  <div key={index} className="border-t border-border py-2 first:border-0">
+                    <p className="text-sm font-semibold">{formatPrice(pool.level)} · {pool.touches} touches</p>
+                    <p className="text-xs text-muted-foreground">{pool.swept ? "Swept" : "Not swept"} · Last pivot {new Date(pool.lastSeenAt).toLocaleString()}</p>
+                  </div>
+                )) : <p className="text-sm text-muted-foreground">No confirmed equal-low cluster.</p>}
+              </div>
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">{result.liquidityPools.explanation} Cluster tolerance: {(result.liquidityPools.tolerancePct * 100).toFixed(2)}%.</p>
+          </Panel>
+          <Panel title="Fibonacci Retracement">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+              <Metric label="Impulse direction" value={result.fibonacci.direction.toUpperCase()} />
+              <Metric label="Swing low" value={result.fibonacci.swingLow == null ? "—" : formatPrice(result.fibonacci.swingLow)} />
+              <Metric label="Swing high" value={result.fibonacci.swingHigh == null ? "—" : formatPrice(result.fibonacci.swingHigh)} />
+            </div>
+            {result.fibonacci.levels.length > 0 ? (
+              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                {result.fibonacci.levels.map((level) => <div key={level.ratio} className="rounded-lg border border-border p-2"><p className="text-xs text-muted-foreground">{(level.ratio * 100).toFixed(1)}%</p><p className="mt-1 text-sm font-semibold tabular-nums">{formatPrice(level.price)}</p></div>)}
+              </div>
+            ) : <p className="mt-3 text-sm text-muted-foreground">{result.fibonacci.explanation}</p>}
+            <p className="mt-3 text-xs text-muted-foreground">{result.fibonacci.explanation}</p>
+          </Panel>
+          <Panel title="Ichimoku Cloud · 9 / 26 / 52">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <Metric label="Cloud trend" value={result.ichimoku.trend.toUpperCase()} />
+              <Metric label="Tenkan-sen" value={result.ichimoku.tenkan == null ? "—" : formatPrice(result.ichimoku.tenkan)} />
+              <Metric label="Kijun-sen" value={result.ichimoku.kijun == null ? "—" : formatPrice(result.ichimoku.kijun)} />
+              <Metric label="Chikou reference" value={result.ichimoku.chikouReference == null ? "—" : formatPrice(result.ichimoku.chikouReference)} />
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <Metric label="Current aligned Senkou A" value={result.ichimoku.senkouA == null ? "—" : formatPrice(result.ichimoku.senkouA)} />
+              <Metric label="Current aligned Senkou B" value={result.ichimoku.senkouB == null ? "—" : formatPrice(result.ichimoku.senkouB)} />
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">{result.ichimoku.explanation}</p>
           </Panel>
           {result.noTrade && (
             <div className="rounded-lg border border-border bg-muted/20 p-3 text-sm text-muted-foreground">

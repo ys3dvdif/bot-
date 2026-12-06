@@ -12,6 +12,9 @@ export type RiskContext = {
 
 export type RiskCheck = { allowed: boolean; violations: string[] };
 
+/** Paper execution fee assumption: 0.04% on entry and 0.04% on stop exit. */
+export const PAPER_TAKER_FEE_RATE = 0.0004;
+
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
@@ -33,7 +36,7 @@ export function checkOrder(o: OrderRequest, s: RiskSettings, ctx: RiskContext): 
   else if (s.killSwitch) add("Emergency kill switch is active");
 
   if (ctx.mode !== "paper" && ctx.mode !== "live") add("Trading mode is invalid");
-  if (ctx.mode === "live" && ctx.liveConfigured !== true) add("Live trading is not configured");
+  if (ctx.mode === "live") add("Live order execution is not implemented; paper mode only");
   if (typeof ctx.liveConfigured !== "boolean") add("Live trading configuration status is invalid");
   if (typeof s.requireConfirmation !== "boolean") add("Order confirmation setting is invalid");
   else if (s.requireConfirmation && o.confirmed !== true) add("Order requires explicit confirmation");
@@ -49,6 +52,7 @@ export function checkOrder(o: OrderRequest, s: RiskSettings, ctx: RiskContext): 
     [s.stopLossPct, "Stop-loss percentage"],
     [s.takeProfitPct, "Take-profit percentage"],
     [s.maxPositionPct, "Maximum position percentage"],
+    [s.maxRiskPerTradePct, "Maximum risk per trade"],
     [s.maxDailyLossPct, "Maximum daily loss percentage"],
     [s.maxLeverage, "Maximum leverage"],
     [s.cooldownMinutes, "Cooldown minutes"],
@@ -60,6 +64,7 @@ export function checkOrder(o: OrderRequest, s: RiskSettings, ctx: RiskContext): 
   if (isFiniteNumber(s.stopLossPct) && (s.stopLossPct <= 0 || s.stopLossPct >= 100)) add("Stop-loss percentage must be greater than 0 and below 100");
   if (isFiniteNumber(s.takeProfitPct) && (s.takeProfitPct <= 0 || s.takeProfitPct >= 100)) add("Take-profit percentage must be greater than 0 and below 100");
   if (isFiniteNumber(s.maxPositionPct) && (s.maxPositionPct <= 0 || s.maxPositionPct > 100)) add("Maximum position percentage must be greater than 0 and no more than 100");
+  if (isFiniteNumber(s.maxRiskPerTradePct) && (s.maxRiskPerTradePct <= 0 || s.maxRiskPerTradePct > 100)) add("Maximum risk per trade must be greater than 0 and no more than 100");
   if (isFiniteNumber(s.maxDailyLossPct) && (s.maxDailyLossPct <= 0 || s.maxDailyLossPct > 100)) add("Maximum daily loss percentage must be greater than 0 and no more than 100");
   if (isFiniteNumber(s.maxLeverage) && s.maxLeverage < 1) add("Maximum leverage must be at least 1x");
   if (isFiniteNumber(s.cooldownMinutes) && s.cooldownMinutes < 0) add("Cooldown minutes cannot be negative");
@@ -106,7 +111,23 @@ export function checkOrder(o: OrderRequest, s: RiskSettings, ctx: RiskContext): 
     if (!Number.isFinite(notional) || !Number.isFinite(maxNotional)) {
       add("Position value calculation is invalid");
     } else if (notional > maxNotional + 1e-9) {
-      add(`Position size $${notional.toFixed(2)} exceeds max $${maxNotional.toFixed(2)} (${s.maxPositionPct}% of equity)`);
+      add(`Position size ${notional.toFixed(2)} exceeds max ${maxNotional.toFixed(2)} (${s.maxPositionPct}% of equity)`);
+    }
+  }
+
+  if (
+    isFiniteNumber(o.qty) && o.qty > 0 &&
+    isFiniteNumber(o.price) && o.price > 0 &&
+    isFiniteNumber(o.stopLoss) && o.stopLoss > 0 &&
+    isFiniteNumber(ctx.equity) && ctx.equity > 0 &&
+    isFiniteNumber(s.maxRiskPerTradePct) && s.maxRiskPerTradePct > 0
+  ) {
+    const plannedRisk = o.qty * (Math.abs(o.price - o.stopLoss) + (o.price + o.stopLoss) * PAPER_TAKER_FEE_RATE);
+    const maxRisk = (ctx.equity * s.maxRiskPerTradePct) / 100;
+    if (!Number.isFinite(plannedRisk) || !Number.isFinite(maxRisk)) {
+      add("Planned trade risk calculation is invalid");
+    } else if (plannedRisk > maxRisk + 1e-9) {
+      add(`Planned stop risk including estimated round-trip fees ${plannedRisk.toFixed(2)} exceeds max ${maxRisk.toFixed(2)} (${s.maxRiskPerTradePct}% of equity)`);
     }
   }
 

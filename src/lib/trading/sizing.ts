@@ -1,3 +1,5 @@
+import { PAPER_TAKER_FEE_RATE } from "./risk";
+
 export type PositionSizingInput = {
   equity: number;
   entryPrice: number;
@@ -9,6 +11,7 @@ export type PositionSizingInput = {
   maxLeverage: number;
   qtyStep?: number;
   minQty?: number;
+  feeRate?: number;
 };
 
 export type PositionSizingResult =
@@ -48,6 +51,7 @@ export function calculatePositionSize(input: PositionSizingInput): PositionSizin
     maxLeverage,
     qtyStep = 0,
     minQty = 0,
+    feeRate = PAPER_TAKER_FEE_RATE,
   } = input;
 
   const requiredPositive: [number, string][] = [
@@ -74,6 +78,7 @@ export function calculatePositionSize(input: PositionSizingInput): PositionSizin
   }
   if (!Number.isFinite(qtyStep) || qtyStep < 0) return reject("Quantity step is invalid");
   if (!Number.isFinite(minQty) || minQty < 0) return reject("Minimum quantity is invalid");
+  if (!Number.isFinite(feeRate) || feeRate < 0 || feeRate >= 1) return reject("Fee rate is invalid");
 
   if ((side === "long" && stopPrice >= entryPrice) || (side === "short" && stopPrice <= entryPrice)) {
     return reject("Stop price must be below entry for long and above entry for short");
@@ -82,7 +87,8 @@ export function calculatePositionSize(input: PositionSizingInput): PositionSizin
   const stopDistance = Math.abs(entryPrice - stopPrice);
   const riskBudget = equity * (riskPct / 100);
   const maxNotional = equity * (maxPositionPct / 100);
-  const riskBasedQty = riskBudget / stopDistance;
+  const roundTripRiskPerUnit = stopDistance + (entryPrice + stopPrice) * feeRate;
+  const riskBasedQty = riskBudget / roundTripRiskPerUnit;
   const maxNotionalQty = maxNotional / entryPrice;
   const uncappedQty = Math.min(riskBasedQty, maxNotionalQty);
 
@@ -99,7 +105,7 @@ export function calculatePositionSize(input: PositionSizingInput): PositionSizin
   }
 
   const notional = quantity * entryPrice;
-  const riskAmount = quantity * stopDistance;
+  const riskAmount = quantity * roundTripRiskPerUnit;
   const actualRiskPct = (riskAmount / equity) * 100;
   const estimatedMargin = notional / leverage;
 
