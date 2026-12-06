@@ -45,10 +45,10 @@ describe("candidate research memory", () => {
     const memory = summarizeCandidateResearchMemory(runs);
     expect(memory[0]).toMatchObject({
       candidateId: "candidate-v2", evaluations: 2, passed: 1, rejected: 1,
-      distinctDatasets: 1, distinctPolicies: 2, latestAt: 200, latestReason: "Passed gates",
+      distinctDatasets: 1, distinctPolicies: 2, distinctContexts: 2, rejectedContexts: 1, latestAt: 200, latestReason: "Passed gates",
       averageReturnImprovementPct: 0.2, worstDrawdownPct: 4,
     });
-    expect(memory[1]).toMatchObject({ candidateId: "candidate-v3", evaluations: 1, distinctDatasets: 1, distinctPolicies: 1 });
+    expect(memory[1]).toMatchObject({ candidateId: "candidate-v3", evaluations: 1, distinctDatasets: 1, distinctPolicies: 1, distinctContexts: 1, rejectedContexts: 1 });
   });
 
   it("returns an empty memory for no archived evidence", () => {
