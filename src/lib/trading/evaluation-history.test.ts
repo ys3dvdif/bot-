@@ -26,7 +26,8 @@ function run(id = "run-1") {
 describe("historical evaluation run archive", () => {
   it("stores only compact fold metrics and round-trips validated summaries", () => {
     const item = run();
-    expect(item.candleCount).toBe(100);\n    expect(item.dataFingerprint).toMatch(/^[a-f0-9]{16}$/);
+    expect(item.candleCount).toBe(100);
+    expect(item.dataFingerprint).toMatch(/^[a-f0-9]{16}$/);
     expect(item.policy.folds).toBe(3);
     expect(item.policy.feePct).toBe(0.04);
     expect(item.sourceNote).toContain("not independently verified");
@@ -40,7 +41,8 @@ describe("historical evaluation run archive", () => {
     expect(parseEvaluationHistory("{broken")).toEqual([]);
     expect(parseEvaluationHistory(JSON.stringify({ runs: [] }))).toEqual([]);
     const item = run();
-    expect(parseEvaluationHistory(JSON.stringify([{ ...item, candleCount: -1 }]))).toEqual([]);\n    expect(parseEvaluationHistory(JSON.stringify([{ ...item, dataFingerprint: "invalid" }]))).toEqual([]);
+    expect(parseEvaluationHistory(JSON.stringify([{ ...item, candleCount: -1 }]))).toEqual([]);
+    expect(parseEvaluationHistory(JSON.stringify([{ ...item, dataFingerprint: "invalid" }]))).toEqual([]);
     expect(parseEvaluationHistory(JSON.stringify([{ ...item, outcomes: [{ ...item.outcomes[0], worstDrawdownPct: null }] }]))).toEqual([]);
     expect(parseEvaluationHistory(JSON.stringify([{ ...item, policy: { ...item.policy, leverage: Number.POSITIVE_INFINITY } }]))).toEqual([]);
     expect(() => serializeEvaluationHistory([ { ...item, candleCount: Number.NaN } ])).toThrow();
