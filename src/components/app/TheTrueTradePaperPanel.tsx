@@ -50,7 +50,8 @@ export function TheTrueTradePaperPanel() {
     queryKey: ["thetruetrade-cloud-paper-book", tickerId],
     queryFn: () => fetchBook({ data: { tickerId } }),
     enabled: Boolean(tickerId),
-    refetchInterval: cloud?.enabled ? 5_000 : 30_000,
+    // Keep the start gate supplied with a recent quote even while the cloud engine is paused.
+    refetchInterval: 10_000,
     refetchIntervalInBackground: false,
     retry: 1,
   });
@@ -60,10 +61,26 @@ export function TheTrueTradePaperPanel() {
   const equity = paper.balance + (unrealized ?? 0);
   const trades = cloud?.trades ?? [];
   const winCount = trades.filter((trade) => trade.net_pnl > 0).length;
+  const quoteAgeMs = book ? Date.now() - book.timestamp : null;
   const canStart = Boolean(
     cloud && !cloud.emergencyStop && book && intelligence?.quality === "fresh" &&
-    book.timestamp <= Date.now() && Date.now() - book.timestamp <= 30_000,
+    quoteAgeMs !== null && quoteAgeMs >= 0 && quoteAgeMs <= 30_000,
   );
+  const startBlockedReason = !cloud
+    ? "Connecting to the persistent cloud demo state."
+    : cloud.emergencyStop
+      ? "The cloud demo emergency stop is active. Reset it before starting."
+      : !book
+        ? bookQuery.data && !bookQuery.data.ok
+          ? bookQuery.data.error
+          : "Waiting for a public TheTrueTrade order-book snapshot."
+        : intelligence?.quality !== "fresh"
+          ? intelligence?.explanation ?? "The order-book snapshot is not valid yet."
+          : quoteAgeMs === null || quoteAgeMs < 0
+            ? "The exchange timestamp is invalid or in the future."
+            : quoteAgeMs > 30_000
+              ? "The order-book snapshot is stale. Waiting for a fresh quote."
+              : null;
 
   const runControl = async (action: "start" | "stop" | "emergency_stop" | "reset_emergency") => {
     setControlError(null);
@@ -106,6 +123,9 @@ export function TheTrueTradePaperPanel() {
         </div>
 
         {controlError && <p className="text-sm text-destructive">{controlError}</p>}
+        {cloud && !cloud.enabled && startBlockedReason && (
+          <p className="text-xs text-muted-foreground" role="status">Start is paused: {startBlockedReason}</p>
+        )}
 
         {!cloud && (
           <div className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
@@ -134,14 +154,14 @@ export function TheTrueTradePaperPanel() {
               <div><p className="text-xs text-muted-foreground">Microprice edge</p><p className="num font-semibold">{intelligence.micropriceEdgeBps!.toFixed(2)} bps</p></div>
             </div>
           ) : <p className="mt-2 text-xs text-muted-foreground">{bookQuery.data && !bookQuery.data.ok ? bookQuery.data.error : intelligence?.explanation ?? "Waiting for a valid TheTrueTrade order book."}</p>}
-          <p className="mt-2 text-xs text-muted-foreground">Exchange snapshot: {stamp(book?.timestamp ?? cloud?.lastSnapshotAt ?? null)} · the browser view refreshes every 5 seconds while active.</p>
+          <p className="mt-2 text-xs text-muted-foreground">Exchange snapshot: {stamp(book?.timestamp ?? cloud?.lastSnapshotAt ?? null)} · browser quote refreshes every 10 seconds.</p>
           {selected && <p className="mt-1 text-xs text-muted-foreground">Contract: {selected.baseCurrency}/{selected.quoteCurrency} · server worker contract: {tickerId}</p>}
         </div>
 
         <div className="rounded-md bg-muted/40 p-3 text-sm">
           <div className="flex items-center gap-2"><Activity className="h-4 w-4" /><span className="font-medium">Cloud engine decision</span></div>
           <p className="mt-1 text-muted-foreground">{paper.lastMessage}</p>
-          <p className="mt-1 text-xs text-muted-foreground">Server worker runs once per minute, stores state/trades in Cloudflare D1, and resumes after browser closure. Entry requires 3 consecutive fresh order-book pressure snapshots. Fixed demo notional: 100 USDT; stop 0.4%; target 0.6%; estimated taker fee 0.05% per side; no leverage.</p>
+          <p className="mt-1 text-xs text-muted-foreground">Cloudflare Cron invokes the server worker once per minute, stores state/trades in Cloudflare D1, and continues independently of the browser. Entry requires 3 consecutive fresh order-book pressure snapshots. Fixed demo notional: 100 USDT; stop 0.4%; target 0.6%; estimated taker fee 0.05% per side; no leverage.</p>
           <p className="mt-1 text-xs text-muted-foreground">Daily loss stop: {cloud?.dailyLossLimitPct ?? 2}% of the UTC day-start demo balance. Last server tick: {stamp(cloud?.lastTickAt ?? null)}.</p>
           {cloud?.lastError && <p className="mt-2 text-xs text-destructive">Worker error: {cloud.lastError}</p>}
         </div>
