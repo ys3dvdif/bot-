@@ -8,7 +8,7 @@ import { Panel } from "@/components/app/Panel";
 import { getTheTrueTradeMarkets, getTheTrueTradeOrderBook } from "@/lib/trading.functions";
 import { analyzeTheTrueTradeOrderBook } from "@/lib/trading/orderbook-intelligence";
 import {
-  applyTheTrueTradePaperSnapshot, createTheTrueTradePaperState, paperUnrealizedPnl,
+  applyTheTrueTradePaperSnapshot, closeTheTrueTradePaperPosition, createTheTrueTradePaperState, paperUnrealizedPnl,
   type TheTrueTradePaperState,
 } from "@/lib/trading/thetruetrade-paper";
 
@@ -105,10 +105,15 @@ export function TheTrueTradePaperPanel() {
             {markets.length === 0 && <option value="">Loading contracts…</option>}
             {markets.map((market) => <option key={market.tickerId} value={market.tickerId}>{market.baseCurrency}/{market.quoteCurrency}</option>)}
           </select>
-          <Button onClick={() => setPaper((current) => ({ ...current, running: !current.running,
-            lastMessage: current.running ? "Demo engine stopped. Open demo position remains managed manually after restart." : "Demo engine started; monitoring fresh TheTrueTrade order-book snapshots." })) }
-            disabled={!paper.running && !canStart || Boolean(marketsQuery.isLoading)}>
-            {paper.running ? <><Pause className="mr-2 h-4 w-4" />Stop demo</> : <><Play className="mr-2 h-4 w-4" />Start demo</>}
+          <Button onClick={() => setPaper((current) => {
+            if (!current.running) return { ...current, running: true, lastMessage: "Demo engine started; monitoring fresh TheTrueTrade order-book snapshots." };
+            const closed = current.position && intelligence
+              ? closeTheTrueTradePaperPosition(current, intelligence, Date.now())
+              : current;
+            return { ...closed, running: false, lastMessage: current.position ? closed.lastMessage : "Demo engine stopped." };
+          })}
+            disabled={(!paper.running && !canStart) || Boolean(marketsQuery.isLoading) || (paper.running && Boolean(paper.position) && intelligence?.quality !== "fresh")}>
+            {paper.running ? <><Pause className="mr-2 h-4 w-4" />{paper.position ? "Close & stop demo" : "Stop demo"}</> : <><Play className="mr-2 h-4 w-4" />Start demo</>}
           </Button>
           <Button variant="outline" size="icon" onClick={() => { void marketsQuery.refetch(); void bookQuery.refetch(); }} aria-label="Refresh TheTrueTrade data">
             <RefreshCw className="h-4 w-4" />
