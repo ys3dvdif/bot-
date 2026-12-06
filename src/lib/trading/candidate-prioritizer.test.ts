@@ -46,11 +46,10 @@ describe("candidate research prioritization", () => {
     const high = siblings.find((item) => item.params.minScore > DEFAULT_STRATEGY.minScore)!;
     let registry = addStrategyCandidate(base, low.id, low.params, 2);
     registry = addStrategyCandidate(registry, high.id, high.params, 3);
-    const next = generateStrategyCandidates(registry);
-    const pending = next.candidates.map((item, index) => ({
-      id: item.id, version: registry.nextVersion + index, parentId: registry.activeProfileId,
-      createdAt: 4, status: "candidate" as const, params: item.params, evaluation: null,
-    }));
+    const pending = [
+      { id: "pending-low", version: registry.nextVersion, parentId: registry.activeProfileId, createdAt: 4, status: "candidate" as const, params: { ...DEFAULT_STRATEGY, minScore: DEFAULT_STRATEGY.minScore - 10 }, evaluation: null },
+      { id: "pending-high", version: registry.nextVersion + 1, parentId: registry.activeProfileId, createdAt: 4, status: "candidate" as const, params: { ...DEFAULT_STRATEGY, minScore: DEFAULT_STRATEGY.minScore + 10 }, evaluation: null },
+    ];
     const runs = [
       run("r1", 10, "btc.csv", evaluation(low.id, 0.8)),
       run("r2", 20, "eth.csv", evaluation(low.id, 0.6)),
