@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Panel, RiskNotice } from "@/components/app/Panel";
 import { getTheTrueTradeMarkets, getTheTrueTradeOrderBook, getPreferredMarketQuote } from "@/lib/trading.functions";
+import { analyzeTheTrueTradeOrderBook } from "@/lib/trading/orderbook-intelligence";
 
 export const Route = createFileRoute("/markets")({
   head: () => ({
@@ -180,6 +181,38 @@ function MarketsPage() {
                 <div><h3 className="mb-2 text-xs font-semibold text-loss">Asks</h3>{bookQuery.data.book.asks.slice(0, 8).map((level, i) => <div key={i} className="flex justify-between border-b border-border/50 py-1 text-xs"><span className="num">{price(level.price)}</span><span className="num text-muted-foreground">{price(level.amount)}</span></div>)}</div>
               </div>
               <p className="text-xs text-muted-foreground">Order-book timestamp: {new Date(bookQuery.data.book.timestamp).toLocaleString()}</p>
+              {(() => {
+                const intelligence = analyzeTheTrueTradeOrderBook(bookQuery.data.book);
+                return (
+                  <div className="rounded-lg border border-border p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-sm font-semibold">Order-book intelligence · read-only</h3>
+                      <Badge variant="outline">{intelligence.quality === "fresh" ? "Fresh snapshot" : intelligence.quality === "stale" ? "Stale — blocked" : "Invalid — blocked"}</Badge>
+                    </div>
+                    {intelligence.quality === "fresh" ? (
+                      <>
+                        <p className="mt-2 text-sm font-semibold">
+                          {intelligence.pressure === "buy_pressure" ? "Bid-side pressure" : intelligence.pressure === "sell_pressure" ? "Ask-side pressure" : "Balanced depth"}
+                        </p>
+                        <p className="mt-1 text-xs text-muted-foreground">{intelligence.explanation}</p>
+                        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                          <div><p className="text-xs text-muted-foreground">Depth imbalance</p><p className="num text-sm font-semibold">{(intelligence.imbalance! * 100).toFixed(1)}%</p></div>
+                          <div><p className="text-xs text-muted-foreground">Spread</p><p className="num text-sm font-semibold">{intelligence.spreadBps!.toFixed(2)} bps</p></div>
+                          <div><p className="text-xs text-muted-foreground">Microprice edge</p><p className="num text-sm font-semibold">{intelligence.micropriceEdgeBps!.toFixed(2)} bps</p></div>
+                          <div><p className="text-xs text-muted-foreground">Depth levels</p><p className="num text-sm font-semibold">{intelligence.depthLevels}</p></div>
+                          <div><p className="text-xs text-muted-foreground">Bid notional</p><p className="num text-sm font-semibold">{price(intelligence.bidNotional)}</p></div>
+                          <div><p className="text-xs text-muted-foreground">Ask notional</p><p className="num text-sm font-semibold">{price(intelligence.askNotional)}</p></div>
+                          <div><p className="text-xs text-muted-foreground">Bid top-3 concentration</p><p className="num text-sm font-semibold">{intelligence.bidTop3ConcentrationPct!.toFixed(1)}%</p></div>
+                          <div><p className="text-xs text-muted-foreground">Ask top-3 concentration</p><p className="num text-sm font-semibold">{intelligence.askTop3ConcentrationPct!.toFixed(1)}%</p></div>
+                        </div>
+                      </>
+                    ) : (
+                      <p className="mt-2 text-xs text-muted-foreground">{intelligence.explanation}. No pressure classification is produced.</p>
+                    )}
+                    <p className="mt-2 text-xs text-muted-foreground">Uses up to 10 price levels and a 30-second freshness limit. Depth imbalance and microprice are descriptive order-book context, not predictive probabilities, trade instructions, or substitutes for candle analysis and risk checks.</p>
+                  </div>
+                );
+              })()}
             </div>
           ) : <p className="text-sm text-muted-foreground">Choose a contract to inspect depth.</p>}
         </Panel>
