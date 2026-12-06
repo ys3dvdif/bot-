@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  appendOrderBookObservation, evaluateOrderBookForwardOutcomes, parseOrderBookHistory,
+  appendOrderBookObservation, evaluateOrderBookForwardOutcomes, getOrderBookEvidenceLevel, parseOrderBookHistory,
   serializeOrderBookHistory, type OrderBookObservation,
 } from "./orderbook-research";
 
@@ -10,6 +10,14 @@ const observation = (timestamp: number, midPrice: number, pressure: OrderBookObs
 });
 
 describe("TheTrueTrade order-book research memory", () => {
+  it("labels small samples conservatively without implying statistical significance", () => {
+    expect(getOrderBookEvidenceLevel(0)).toBe("early");
+    expect(getOrderBookEvidenceLevel(19)).toBe("early");
+    expect(getOrderBookEvidenceLevel(20)).toBe("developing");
+    expect(getOrderBookEvidenceLevel(49)).toBe("developing");
+    expect(getOrderBookEvidenceLevel(50)).toBe("larger_sample");
+    expect(() => getOrderBookEvidenceLevel(-1)).toThrow();
+  });
   it("deduplicates identical contract timestamps and preserves chronology", () => {
     const first = observation(20_000, 100);
     const result = appendOrderBookObservation([observation(30_000, 102)], first);
