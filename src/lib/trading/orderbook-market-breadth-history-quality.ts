@@ -28,7 +28,8 @@ function median(values: readonly number[]): number | null {
 }
 
 function populationStdDev(values: readonly number[]): number | null {
-  if (!values.length) return null;
+  // A single scan cannot establish variability; do not label it as zero variation.
+  if (values.length < 2) return null;
   const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
   const variance = values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length;
   return Math.sqrt(variance);
