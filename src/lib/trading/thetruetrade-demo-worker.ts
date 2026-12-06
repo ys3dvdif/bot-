@@ -192,7 +192,7 @@ export async function runTheTrueTradeDemoWorkerTick(
         SET enabled = ?, state_json = ?, revision = ?, day_start_balance = ?,
           day_start_date = ?, last_snapshot_at = ?, last_tick_at = ?, last_error = ?,
           lease_token = NULL, lease_expires_at = NULL, updated_at = ?
-        WHERE id = 'primary' AND lease_token = ?
+        WHERE id = 'primary' AND lease_token = ? AND revision = ?
       `).bind(
         enabled ? 1 : 0,
         JSON.stringify({ ...state, running: enabled }),
@@ -204,11 +204,16 @@ export async function runTheTrueTradeDemoWorkerTick(
         feedError,
         now,
         leaseToken,
+        lease.revision,
       ),
       db.prepare(`
         INSERT OR IGNORE INTO demo_events (event_id, event_type, occurred_at, message, revision, payload_json)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `).bind(eventId, eventType, now, message, revision, JSON.stringify(payload)),
+        SELECT ?, ?, ?, ?, ?, ?
+        WHERE EXISTS (
+          SELECT 1 FROM demo_engine_state
+          WHERE id = 'primary' AND revision = ? AND lease_token IS NULL
+        )
+      `).bind(eventId, eventType, now, message, revision, JSON.stringify(payload), revision),
     ];
 
     if (closedTrade) {
@@ -216,15 +221,23 @@ export async function runTheTrueTradeDemoWorkerTick(
         INSERT OR IGNORE INTO demo_trades (
           trade_id, side, qty, entry_price, exit_price, opened_at, closed_at,
           gross_pnl, fees, net_pnl, reason, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        )
+        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        WHERE EXISTS (
+          SELECT 1 FROM demo_engine_state
+          WHERE id = 'primary' AND revision = ? AND lease_token IS NULL
+        )
       `).bind(
         closedTrade.id, closedTrade.side, closedTrade.qty, closedTrade.entryPrice,
         closedTrade.exitPrice, closedTrade.openedAt, closedTrade.closedAt,
         closedTrade.grossPnl, closedTrade.fees, closedTrade.netPnl, closedTrade.reason, now,
+        revision,
       ));
     }
 
-    await db.batch(statements);
+    const results = await db.batch(statements);
+    const firstResult = results[0] as { meta?: { changes?: number } } | undefined;
+    if (firstResult?.meta?.changes === 0) return { status: "busy" };
     return { status: "processed", message };
   } catch (error) {
     await db.prepare(`
