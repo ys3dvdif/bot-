@@ -68,7 +68,20 @@ describe("TheTrueTrade breadth history quality", () => {
       medianScanIntervalMs: null,
       connectedTransitionPct: null,
       freshMarketCoveragePct: 50,
+      buyPressureStdDevPct: null,
+      sellPressureStdDevPct: null,
+      balancedStdDevPct: null,
+      medianSpreadStdDevBps: null,
+    });
+  });
+
+  it("reports zero variability only after at least two valid scans", () => {
+    const identical = [observation(1_000), observation(2_000)];
+    expect(summarizeTheTrueTradeBreadthHistoryQuality(identical)).toMatchObject({
       buyPressureStdDevPct: 0,
+      sellPressureStdDevPct: 0,
+      balancedStdDevPct: 0,
+      medianSpreadStdDevBps: 0,
     });
   });
 
