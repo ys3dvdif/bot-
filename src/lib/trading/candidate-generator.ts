@@ -89,12 +89,12 @@ export function generateStrategyCandidates(
       continue;
     }
     const signature = strategySignature(params);
-    if (known.has(signature) || seen.has(signature)) {
-      skippedDuplicates++;
-      continue;
-    }
     if (previouslyRejected.has(signature)) {
       skippedPreviouslyRejected++;
+      continue;
+    }
+    if (known.has(signature) || seen.has(signature)) {
+      skippedDuplicates++;
       continue;
     }
     seen.add(signature);
